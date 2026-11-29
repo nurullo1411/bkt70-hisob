@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 let py = null;
 let zakaz = null;
 let natija = null;
+let qoralamaBuzildi = false;  // shu ochilishda chala chizma buzuq deb olib qoʻyildi (#tozala yoki tiklash tugamagan)
 
 function saqla(kalit, qiymat) {
   try { localStorage.setItem(kalit, qiymat); } catch (e) {}
@@ -27,9 +28,12 @@ async function yukla() {
   if (location.hash === "#tozala") {
     try { localStorage.setItem("qoralama_buzuq", localStorage.getItem("qoralama") || ""); localStorage.removeItem("qoralama"); } catch (e) {}
     history.replaceState(null, "", location.pathname);
+    qoralamaBuzildi = true;
   }
+  // kurs Python yuklanishini kutmaydi (foydalanuvchi, 2026-11-29: ochilishda maydon boʻsh turardi)
+  if (!$("kurs").value && Number(ol("kurs")) > 0) $("kurs").value = ol("kurs");
   try {
-    holat("Python yuklanmoqda…");
+    holat("Hisob dasturi yuklanmoqda…");
     py = await loadPyodide();
     await pvxYukla();  // yangi PVX seriyalar (konstruktor tugmalari) — py/seriyalar.json (konstruktor.js yuklangach)
     const versiya = await (await fetch("py/versiya.txt", { cache: "no-cache" })).text().catch(() => "");
@@ -49,7 +53,8 @@ async function yukla() {
     const oxirgi = ol("oxirgi_zakaz");
     if (oxirgi) zakazniOch(oxirgi, true);
     zakazlarniOl();
-    if (zakaz && !qoralamaniTikla() && ol("qoralama_buzuq")) holat("Oldingi chala chizma ochilmadi (ilova qotgan edi) — u tiklanmadi");
+    // yozuv faqat shu ochilishda buzuq deb topilganda (foydalanuvchi, 2026-11-29: har ochilishda chiqib turardi)
+    if (zakaz && !qoralamaniTikla() && qoralamaBuzildi) holat("Oldingi chala chizma ochilmadi (ilova qotgan edi) — u tiklanmadi");
   } catch (e) {
     holat("Xato");
     xato("Dastur yuklanmadi: " + e.message + ". Birinchi marta ochishda internet kerak.");

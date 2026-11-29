@@ -1631,6 +1631,7 @@ function qoralamaniTikla() {
   // (foydalanuvchi, 2026-11-15: qotgan chizma har ochilishda qayta tiklanib, ilovadan chiqib boʻlmadi)
   if (ol("qoralama_tiklash") === "1") {
     try { localStorage.setItem("qoralama_buzuq", ol("qoralama") || ""); localStorage.removeItem("qoralama"); localStorage.removeItem("qoralama_tiklash"); } catch (e) {}
+    qoralamaBuzildi = !!ol("qoralama_buzuq");
     return false;
   }
   try { q = JSON.parse(ol("qoralama")); } catch (e) { q = null; }
