@@ -1,10 +1,19 @@
-// BKT 70 hisob: zakaz JSON → tannarx. Hisob mantigʻi Python (Pyodide) da, loyihadagi fayllarning oʻzi.
+// BKT 70 hisob: zakaz JSON → tannarx. Hisob mantigʻi JS da (hisob/ moduli; 2026-11-29: Pyodide olib tashlandi — ilova qotmasin).
+// Python fayllar (loyiha papkasida) — etalon: test_baza/js_mos testlari JS natijasini ular bilan solishtiradi.
 "use strict";
 
 // narxlar.json ilovada yoʻq (ochiq repo): foydalanuvchi bir marta yuklaydi, telefonda saqlanadi.
-const PY_FAYLLAR = ["seriyalar.json", "hisob.py", "hisobot.py", "zakaz.py", "raskroy.py", "tannarx.py", "narx_sheets.py", "diller.py"];
 const $ = (id) => document.getElementById(id);
-let py = null;
+let HS = null;  // hisob/index.js (hisob, hisobot, raskroy, tannarx, diller, narx_sheets)
+let py = null;  // = HS: eski e2e testlar "typeof py !== 'undefined' && py" bilan ilova tayyorligini kutadi
+// Python dagi except (HisobXato, KeyError, ValueError, TypeError) — foydalanuvchiga xabar; boshqasi — kutilmagan
+const HS_XATO = new Set(["HisobXato", "KeyError", "ValueError", "TypeError"]);
+// Python ga JSON.stringify → json.loads bilan berilgandek: nusxa, kalitlar tartibi saqlanadi
+const jsKopi = (x) => HS.jsonLoads(JSON.stringify(x ?? null));
+function hsOl(f, kutilmagan = "Kutilmagan xato: ") {
+  try { return { ok: JSON.parse(JSON.stringify(f())) }; }
+  catch (e) { return { xato: HS_XATO.has(e.name) ? e.message : kutilmagan + e.message }; }
+}
 let zakaz = null;
 let natija = null;
 let qoralamaBuzildi = false;  // shu ochilishda chala chizma buzuq deb olib qoʻyildi (#tozala yoki tiklash tugamagan)
@@ -34,15 +43,13 @@ async function yukla() {
   if (!$("kurs").value && Number(ol("kurs")) > 0) $("kurs").value = ol("kurs");
   try {
     holat("Hisob dasturi yuklanmoqda…");
-    py = await loadPyodide();
+    const hs = await import("./hisob/index.js?v=" + ((document.querySelector('meta[name="ilova-versiya"]') || {}).content || "").slice(-8));
     await pvxYukla();  // yangi PVX seriyalar (konstruktor tugmalari) — py/seriyalar.json (konstruktor.js yuklangach)
     const versiya = await (await fetch("py/versiya.txt", { cache: "no-cache" })).text().catch(() => "");
-    for (const f of PY_FAYLLAR) {
-      const javob = await fetch("py/" + f);
-      if (!javob.ok) throw new Error(f + " topilmadi");
-      py.FS.writeFile("/home/pyodide/" + f, await javob.text());
-    }
-    py.runPython("import sys; sys.path.insert(0, '/home/pyodide'); import json, tannarx, hisob");
+    const sj = await fetch("py/seriyalar.json");
+    if (!sj.ok) throw new Error("seriyalar.json topilmadi");
+    hs.seriyalarniYukla(hs.jsonLoads(await sj.text()));
+    HS = py = hs;
     $("versiya").dataset.hisob = versiya.trim() || "nusxa";
     // Sheets dan olingan oxirgi narx saytdagi narxlar.enc dan yangiroq: avval u
     const bosh = boshNarx();
@@ -127,7 +134,7 @@ const vaqtli = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() =
 const radEtildi = (e) => e && (e.st === 403 || e.kod === "42501");  // aʼzo emas (chetlatilgan) — nusxa ishlatilmaydi
 let narxSorov = null;
 function narxServerdan() {
-  if (!sbBor() || navigator.onLine === false || !py) return Promise.resolve();
+  if (!sbBor() || navigator.onLine === false || !HS) return Promise.resolve();
   if (!narxSorov) narxSorov = (async () => {
     const uid = sbUid();
     try { saqla("sb_admin", (await vaqtli(SB.rpc("men_adminmi", {}), 10000)) === true ? uid : ""); } catch (e) {}
@@ -229,7 +236,7 @@ async function shifrliNarx() {
 // Jonli narx: "bkt 70 hisoblash" (Narxlar, Malumot, Hisob!F5) Apps Script orqali (sklad bilan bitta manzil, kalit bilan).
 // narx_sheets.py narxlar.json shaklini tuzadi. Internet boʻlmasa oxirgi olingani qoladi.
 async function jonliNarx(qolda) {
-  if (!py) return;
+  if (!HS) return;
   const url = await shifrliOch("sklad.enc");
   if (!url) { if (qolda) xato("Sheets ulanmagan (narx havolasi ochilmagan)"); return; }
   if (qolda) holat("Narx olinmoqda…");
@@ -241,12 +248,9 @@ async function jonliNarx(qolda) {
     clearTimeout(t);
   } catch (e) { if (qolda) { holat("Tayyor"); xato("Sheets ga ulanib boʻlmadi: internetni tekshiring"); } return; }
   if (!j || j.xato) { if (qolda) xato("Sheets: " + ((j && j.xato) || "javob yoʻq")); return; }
-  py.globals.set("_nj", JSON.stringify(j));
   let matn;
-  try {
-    matn = py.runPython(`import narx_sheets
-json.dumps(narx_sheets.tuz(json.loads(_nj)), ensure_ascii=False)`);
-  } catch (e) { if (qolda) xato("Sheets narxlari oʻqilmadi: " + e.message.split("\n").slice(-2).join(" ")); return; }
+  try { matn = JSON.stringify(HS.narx_tuz(jsKopi(j))); }
+  catch (e) { if (qolda) xato("Sheets narxlari oʻqilmadi: " + e.message); return; }
   const toza = (m) => { try { const o = JSON.parse(m); delete o.manba; delete o.kurs; return JSON.stringify(o); } catch (e) { return ""; } };
   const ozgardi = toza(ol("narxlar")) !== toza(matn);
   // kirgan, ilova egasi boʻlmagan qurilmada server narxi asosiy — Sheets narxi faqat zaxira sifatida saqlanadi
@@ -270,7 +274,7 @@ function narxlarniQoy(matn) {
     if (matn) xato("Bu fayl narxlar fayli emas (narxlar.json kerak).");
     return false;
   }
-  py.FS.writeFile("/home/pyodide/narxlar.json", matn);
+  if (HS) HS.narxlarniQoy(HS.jsonLoads(matn));
   saqla("narxlar", matn);
   if (!$("kurs").value) $("kurs").value = ol("kurs") || narx.kurs || 12000;
   $("versiya").textContent = "Hisob: " + $("versiya").dataset.hisob + " · Narxlar: " + (narx.manba || "yuklangan").slice(0, 80);
@@ -452,40 +456,19 @@ function pyTannarx(z, faqatNarx) {
   // faqatNarx (konstruktor): konstruksiya narxi usulga bogʻliq emas — chegara, skladsiz, tezroq
   const usul = faqatNarx ? "chegara" : otxodUsuli();
   const sk = usul.startsWith("sklad") ? skladSaqlangan() : null;
-  py.globals.set("_zakaz", JSON.stringify(z));
-  py.globals.set("_kurs", Number($("kurs").value) || 12000);
-  py.globals.set("_ou", usul);
-  py.globals.set("_osk", sk ? JSON.stringify(sk.qatorlar) : "null");
-  try {
-    return JSON.parse(py.runPython(`
-try:
-    _natija = json.dumps({"ok": tannarx.tannarx(json.loads(_zakaz), kurs=_kurs, otxod_usuli=_ou, sklad=json.loads(_osk), otxod_bolish="yolgiz")}, ensure_ascii=False)
-except (hisob.HisobXato, KeyError, ValueError, TypeError) as _e:
-    _natija = json.dumps({"xato": str(_e)}, ensure_ascii=False)
-_natija`));
-  } catch (e) {
-    return { xato: "Kutilmagan xato: " + e.message.split("\n").slice(-2).join(" ") };
-  }
+  return hsOl(() => HS.tannarx(jsKopi(z), null, Number($("kurs").value) || 12000, usul, sk ? jsKopi(sk.qatorlar) : null, "yolgiz"));
 }
 
 // Tanlangan boʻlakdagi tabaqa(lar)ning kesish oʻlchami (konstruktor paneli; foydalanuvchi, 2026-11-14)
 // chizma uchun: tabaqa kesish oʻlchami (belgilangan) va profil ustidagi kesish uzunligi (yozuvlar)
+const ichki = (k) => Object.fromEntries(Object.entries(k).filter(([a]) => a !== "nom" && a !== "soni"));
 function pyChizma(k) {
-  py.globals.set("_k", JSON.stringify(k));
-  py.globals.set("_u", JSON.stringify(zakaz.umumiy));
   try {
-    return JSON.parse(py.runPython(`
-import zakaz as _zm, hisobot as _hb
-try:
-    _kk = json.loads(_k)
-    _n = hisob.hisobla(_zm._birlashtir(json.loads(_u), {a: b for a, b in _kk.items() if a not in ("nom", "soni")}))
-    _bl = _n.get("belgilangan") or []
-    for _b, _bt in zip(_bl, _n.get("belgilangan_tur") or []):  # petlya soni hisobdagidek (foydalanuvchi, 2026-11-19)
-        _b["petlya"] = _hb.tabaqa_petlya(_n["seriya"], _bt, _b["en"], _b["boy"])
-    _t = json.dumps({"belgilangan": _bl, "yozuvlar": _n.get("yozuvlar") or []})
-except (hisob.HisobXato, KeyError, ValueError, TypeError, AttributeError):
-    _t = '{"belgilangan": [], "yozuvlar": []}'
-_t`));
+    const n = HS.hisobla(HS._birlashtir(jsKopi(zakaz.umumiy), ichki(jsKopi(k))));
+    const bl = n.belgilangan || [];
+    // petlya soni hisobdagidek (foydalanuvchi, 2026-11-19)
+    (n.belgilangan_tur || []).slice(0, bl.length).forEach((bt, i) => { bl[i].petlya = HS.tabaqa_petlya(n.seriya, bt, bl[i].en, bl[i].boy); });
+    return JSON.parse(JSON.stringify({ belgilangan: bl, yozuvlar: n.yozuvlar || [] }));
   } catch (_) { return { belgilangan: [], yozuvlar: [] }; }
 }
 const pyTabaqa = (k) => pyChizma(k).belgilangan;
@@ -505,7 +488,7 @@ function hisoblaKeyin() {
 
 function hisobla() {
   hisobNavbat++;
-  if (!py || !zakaz) return;
+  if (!HS || !zakaz) return;
   xato("");
   zakaz.konstruksiyalar = zakaz.konstruksiyalar || [];
   zakaz.umumiy = zakaz.umumiy || { tanlov: {} };
@@ -765,18 +748,7 @@ function xarajatHtml(h) {
 
 // ---------- kesish chizmasi (Romchi "Kesishlar chizmasi"), skladsiz, narxdagi otxod bilan bir xil ----------
 let kesishEskirgan = true, kesishNatija = null;
-function kesishOl() {
-  py.globals.set("_zakaz", JSON.stringify(zakaz));
-  try {
-    return JSON.parse(py.runPython(`
-import raskroy
-try:
-    _kn = json.dumps({"ok": raskroy.kesish_chizmasi(json.loads(_zakaz))}, ensure_ascii=False)
-except (hisob.HisobXato, KeyError, ValueError, TypeError) as _e:
-    _kn = json.dumps({"xato": str(_e)}, ensure_ascii=False)
-_kn`));
-  } catch (e) { return { xato: e.message.split("\n").slice(-2).join(" ") }; }
-}
+function kesishOl() { return hsOl(() => HS.kesish_chizmasi(jsKopi(zakaz)), ""); }
 // "DIQQAT: …" qismi qizil (shtapik +0,4 sm zapas)
 const kesimMatn = (t) => { const i = String(t).indexOf("DIQQAT"); return i < 0 ? esc(t) : esc(t.slice(0, i)) + `<b class="kesim-ogoh">${esc(t.slice(i))}</b>`; };
 // ---------- Kesish varoqlari (foydalanuvchi, 2026-11-15; docs/dizayn.md "Kesish varoqlari") ----------
@@ -825,25 +797,19 @@ function burchakXaritasi(nomlar) {
   burchakX[kalit] = {};
   try {
     const faol = zakaz.konstruksiyalar.filter((k) => (k.soni ?? 1) !== 0 && (!nomlar || nomlar.includes(k.nom)));
-    py.globals.set("_zakaz", JSON.stringify({ ...zakaz, konstruksiyalar: faol }));
-    burchakX[kalit] = JSON.parse(py.runPython(`
-import raskroy, json
-_bx = {}
-try:
-    _br, _bj = raskroy.detallarni_yig(json.loads(_zakaz))
-    for _bk in _br:
-        for _bd in _bk["detallar"]:
-            _be = _bx.setdefault(_bd["profil"], {}).setdefault(str(int(round(float(_bd["uzunlik"]) * 10 + 1e-7))), {"jami": 0, "qiya": {}})
-            _bn = _bd["soni"] * _bk["soni"]
-            _be["jami"] += _bn
-            for _bm, _bs in (_bd.get("uch") or {}).items():
-                _bu = _be.setdefault("uch", {})
-                _bu[_bm] = _bu.get(_bm, 0) + _bs * _bk["soni"]
-            if _bd.get("burchak"):
-                _be["qiya"][_bd["burchak"]] = _be["qiya"].get(_bd["burchak"], 0) + _bn
-except Exception:
-    _bx = {}
-json.dumps(_bx, ensure_ascii=False)`));
+    const bx = {};
+    const [br] = HS.detallarni_yig(jsKopi({ ...zakaz, konstruksiyalar: faol }));
+    for (const bk of br) {
+      for (const bd of bk.detallar) {
+        const pk = (bx[bd.profil] ||= {});
+        const be = (pk[String(HS.pyRoundInt(bd.uzunlik * 10 + 1e-7))] ||= { jami: 0, qiya: {} });
+        const bn = bd.soni * bk.soni;
+        be.jami += bn;
+        for (const [bm, bs] of Object.entries(bd.uch || {})) { const bu = (be.uch ||= {}); bu[bm] = (bu[bm] || 0) + bs * bk.soni; }
+        if (bd.burchak) be.qiya[bd.burchak] = (be.qiya[bd.burchak] || 0) + bn;
+      }
+    }
+    burchakX[kalit] = JSON.parse(JSON.stringify(bx));
   } catch (e) { burchakX[kalit] = {}; }
   return burchakX[kalit];
 }
@@ -1016,7 +982,7 @@ $("kesish").addEventListener("click", (e) => {
   b.textContent = c.hidden ? "Chizma" : "Yopish";
 });
 function kesishniChiz() {
-  if (!py || !zakaz || !kesishEskirgan) return;
+  if (!HS || !zakaz || !kesishEskirgan) return;
   const d = kesishOl();
   kesishEskirgan = false;
   kesishNatija = d.ok || null;
@@ -1124,7 +1090,7 @@ for (const id of ["narx-fayl", "narx-fayl2"]) {
   $(id).addEventListener("change", async (e) => {
     const f = e.target.files[0];
     e.target.value = "";
-    if (!f || !py) return;
+    if (!f || !HS) return;
     xato("");
     if (narxlarniQoy(await f.text())) {
       try { localStorage.removeItem("narxlar_jonli"); } catch (e) {}  // qoʻlda yuklangan fayl ustun
@@ -1618,15 +1584,12 @@ const skladTurkumi = (r) => ({ oq: "Oq", "306g": "Svetnoy (kraska)" }[String(r).
 function skladRanglariniChiz() {
   const sk = skladSaqlangan();
   const eski = $("sklad-rang").value;
-  py.globals.set("_zakaz", JSON.stringify(zakaz));
-  try { skladGuruhlar = JSON.parse(py.runPython(`import raskroy
-json.dumps(raskroy.rang_guruhlari(json.loads(_zakaz)))`)); } catch (e) { skladGuruhlar = []; }
+  try { skladGuruhlar = JSON.parse(JSON.stringify(HS.rang_guruhlari(jsKopi(zakaz)))); } catch (e) { skladGuruhlar = []; }
   $("sklad-rang").innerHTML = skladGuruhlar.map((g, i) => `<option value="${i}"${String(i) === eski ? " selected" : ""}>${
     esc(g.rang || g.turkum + ", rangi belgilanmagan")} · ${g.konstruksiyalar.length} ta</option>`).join("");
   let ranglar = [];
   if (sk) {
-    py.globals.set("_sq", JSON.stringify(sk.qatorlar));
-    ranglar = JSON.parse(py.runPython(`json.dumps(raskroy.sklad_ranglari(json.loads(_sq)))`));
+    ranglar = HS.sklad_ranglari(jsKopi(sk.qatorlar));
   }
   const g = skladGuruhlar[Number($("sklad-rang").value)];
   const kerak = g && !g.rang;
@@ -1648,20 +1611,7 @@ function skladRejaniHisobla() {
   if (!g) { skladReja = null; $("sklad-reja").innerHTML = '<p class="ogoh">Zakazda konstruksiya yoʻq</p>'; varoqlarniChiz(true); return; }
   const rang = g.rang || $("sklad-rang2").value;
   if (!rang) { skladReja = null; skladRangYoq = true; $("sklad-reja").innerHTML = ""; varoqlarniChiz(true); return; }
-  py.globals.set("_sg", JSON.stringify(g));
-  py.globals.set("_zakaz", JSON.stringify(zakaz));
-  py.globals.set("_sq", JSON.stringify(sk.qatorlar));
-  py.globals.set("_sr", rang);
-  let d;
-  try {
-    d = JSON.parse(py.runPython(`
-import raskroy
-try:
-    _sk = json.dumps({"ok": raskroy.sklad_rejasi(json.loads(_zakaz), json.loads(_sq), _sr, json.loads(_sg))}, ensure_ascii=False)
-except (hisob.HisobXato, KeyError, ValueError, TypeError) as _e:
-    _sk = json.dumps({"xato": str(_e)}, ensure_ascii=False)
-_sk`));
-  } catch (e) { d = { xato: e.message.split("\n").slice(-2).join(" ") }; }
+  const d = hsOl(() => HS.sklad_rejasi(jsKopi(zakaz), jsKopi(sk.qatorlar), rang, jsKopi(g)), "");
   skladReja = d.ok || null;
   if (d.xato) { $("sklad-reja").innerHTML = `<p class="ogoh">${esc(d.xato)}</p>`; varoqlarniChiz(true); return; }
   const r = d.ok;
@@ -1672,7 +1622,7 @@ _sk`));
 // Profil otxod chegarasi (raskroy.OTXOD_CHEGARA, faqat oʻqiladi) — "butun boʻlak" belgisi uchun
 let otxodChegaralari = null;
 function otxodChegarasi(profil) {
-  if (!otxodChegaralari) { try { otxodChegaralari = JSON.parse(py.runPython("import raskroy, json\njson.dumps(raskroy.OTXOD_CHEGARA)")); } catch (e) { return null; } }
+  if (!otxodChegaralari) { try { HS.raskroyTayyor(); otxodChegaralari = JSON.parse(JSON.stringify(HS.OTXOD_CHEGARA)); } catch (e) { return null; } }
   return otxodChegaralari[profil] ?? null;
 }
 $("sklad-rang").addEventListener("change", () => { skladRanglariniChiz(); skladRejaniHisobla(); });
@@ -1692,17 +1642,9 @@ $("kesish-pdf").addEventListener("click", () => {
 
 // ---------- dillerga roʻyxat va oyna roʻyxati (foydalanuvchi, 2026-11-07) ----------
 function dillerOl(nima, sklad) {
-  py.globals.set("_zakaz", JSON.stringify(zakaz));
-  py.globals.set("_dsk", sklad ? JSON.stringify(sklad) : "null");
-  try {
-    return JSON.parse(py.runPython(`
-import diller
-try:
-    _dl = json.dumps({"ok": diller.${nima}(json.loads(_zakaz)${nima === "diller_royxati" || nima === "diller_jadvali" ? ", sklad=json.loads(_dsk)" : ""})}, ensure_ascii=False)
-except (hisob.HisobXato, KeyError, ValueError, TypeError) as _e:
-    _dl = json.dumps({"xato": str(_e)}, ensure_ascii=False)
-_dl`));
-  } catch (e) { return { xato: e.message.split("\n").slice(-2).join(" ") }; }
+  if (nima === "oyna_royxati") return hsOl(() => HS.oyna_royxati(jsKopi(zakaz)), "");
+  const f = { diller_royxati: HS.diller_royxati, diller_jadvali: HS.diller_jadvali }[nima];
+  return hsOl(() => f(jsKopi(zakaz), null, sklad ? jsKopi(sklad) : null), "");
 }
 const zakazNomi = () => `${zakaz.raqam ? "№" + zakaz.raqam + " " : ""}${(zakaz.mijoz && zakaz.mijoz.ism) || zakaz.nom || ""}`.trim();
 function chopEt(html, sarlavha) {
@@ -1950,8 +1892,7 @@ $("dl-oyna").addEventListener("change", (e) => {
 $("oyna-pdf").addEventListener("click", () => {
   const r = dillerOl("oyna_royxati");
   if (r.xato) { alert("Oyna roʻyxati chiqmadi: " + r.xato); return; }
-  py.globals.set("_or", JSON.stringify(r.ok));
-  const g = JSON.parse(py.runPython("import diller\njson.dumps(diller.oyna_guruhlari(json.loads(_or)), ensure_ascii=False)"));
+  const g = JSON.parse(JSON.stringify(HS.oyna_guruhlari(jsKopi(r.ok))));
   chopEt(`<div class="dl ol">
     <div class="p-sarlavha">Oyna (steklopaket) — ${esc(zakazNomi())}</div>
     <div>Sana: ${new Date().toISOString().slice(0, 10)} · oʻlcham sm, 0,5 sm ga yaxlitlangan</div>
@@ -2153,24 +2094,17 @@ async function aiSorov(xabarlar) {
 
 // Har konstruksiyani hisob.py bilan tekshiradi; yaroqlisi zakazga qoʻshiladi
 function konstrTekshir(k) {
-  py.globals.set("_k", JSON.stringify(k));
-  py.globals.set("_u", JSON.stringify(zakaz.umumiy));
   try {
-    return JSON.parse(py.runPython(`
-import zakaz as _zm, raskroy as _rs
-try:
-    _kk = json.loads(_k)
-    hisob.hisobla(_zm._birlashtir(json.loads(_u), {a: b for a, b in _kk.items() if a not in ("nom", "soni")}))
-    _t = "null"
-    _, _jj = _rs.detallarni_yig({"umumiy": json.loads(_u), "konstruksiyalar": [_kk]})
-    for _p, _c in _jj.items():
-        if _c and max(_c) > _rs.hivich(_p) * 100:
-            _t = json.dumps(f"{_p}: {_rs._k(max(_c))} sm detal hivichdan uzun", ensure_ascii=False)
-            break
-except (hisob.HisobXato, KeyError, ValueError, TypeError, AttributeError) as _e:
-    _t = json.dumps(str(_e) or type(_e).__name__, ensure_ascii=False)
-_t`));
-  } catch (e) { return e.message.split("\n").slice(-2).join(" "); }
+    const kk = jsKopi(k);
+    HS.hisobla(HS._birlashtir(jsKopi(zakaz.umumiy), ichki(kk)));
+    const [, jj] = HS.detallarni_yig({ umumiy: jsKopi(zakaz.umumiy), konstruksiyalar: [kk] });
+    for (const [p, c] of jj) {
+      if (!c.size) continue;
+      const m = Math.max(...c.keys());
+      if (m > HS.hivich(p) * 100) return `${p}: ${HS._k(m)} sm detal hivichdan uzun`;
+    }
+    return null;
+  } catch (e) { return e.message || e.name || "xato"; }
 }
 
 let aiFayl = null, aiRejim = "qosh";
