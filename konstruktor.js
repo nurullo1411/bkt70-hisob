@@ -78,8 +78,141 @@ function oynaTurlari() {
   try { const n = JSON.parse(ol("narxlar")), y = new Set(n.oyna_yashirin || []); return Object.keys(n.steklopaket_som || {}).filter((t) => !y.has(t)); } catch (e) { return ["Oq+oq"]; }
 }
 
-function yangiZakaz() {
-  return {
+// ---------- Oyna tarkibi tanlovchisi (foydalanuvchi, 2026-11-30; ProfOkna uslubi) ----------
+// Yozuv tashqaridan ichkariga: "3,5 Oq gul / 12 / 3,5 Oq" (hisob.oyna_tarkibi). Turlar va qalinliklar — Oynalar boʻlimidan.
+const OYNA_CHEGARA = { 2: [18.5, 25], 3: [29, 32] };
+const BUTIL_STD = ["6", "9", "10,5", "12", "13", "14", "15,5", "20", "22"];
+const mmSon = (s) => Number(String(s).replace(",", "."));
+const mmMatn = (x) => String(Number(x)).replace(".", ",");  // hisob._mm kabi: ortiqcha nolsiz, yaxlitlashsiz
+const yangiOyna = (t) => /^\s*\d/.test(t || "");
+function tkParse(t) {
+  if (!yangiOyna(t)) return null;
+  const q = String(t).split("/").map((s) => s.trim().replace(/\s+/g, " "));
+  if (q.length % 2 === 0 || q.length > 5) return null;
+  const oy = [], bt = [];
+  for (let i = 0; i < q.length; i++) {
+    if (i % 2) { const b = q[i].match(/^(\d+(?:[.,]\d+)?)\s*(?:mm)?$/); if (!b) return null; bt.push(mmMatn(mmSon(b[1]))); continue; }
+    const m = q[i].match(/^(\d+(?:[.,]\d+)?)\s*(?:mm)?\s+(\S.*)$/);
+    if (!m) return null;
+    oy.push({ mm: mmMatn(mmSon(m[1])), tur: m[2] });
+  }
+  return { oy, bt };
+}
+const tkKalit = (h) => h.oy.map((o, i) => (i ? ` / ${h.bt[i - 1]} / ` : "") + `${o.mm} ${o.tur}`).join("");
+const tkJami = (h) => Math.round((h.oy.reduce((s, o) => s + mmSon(o.mm), 0) + h.bt.slice(0, h.oy.length - 1).reduce((s, b) => s + mmSon(b), 0)) * 1000) / 1000;
+function tkXato(h) {
+  if (h.oy.length === 1) return "";
+  const [a, b] = OYNA_CHEGARA[h.oy.length], j = tkJami(h);
+  return j < a || j > b ? `${h.oy.length} qavatli oyna ${mmMatn(a)}–${mmMatn(b)} mm boʻladi (hozir ${mmMatn(j)} mm)` : "";
+}
+// Seriyada qaysi qavat bor: 1 — Aldoks va "yakka" li seriya (6000), 3 — 32 shtapikli seriya
+const seriyaQavatlar = (rama) => [...(rama === "183" || (yangiSer(rama) || {}).yakka ? [1] : []), 2, ...(seriyaOynalar(rama).includes(32) ? [3] : [])];
+const oynaTurkum = (rama, qavat) => (qavat === 3 ? 32 : Math.min(...seriyaOynalar(rama)));
+function oynaStd(rama, qavat = 2) {
+  if (qavat === 1) return "4 Oq";
+  if (qavat === 3) return "3,5 Oq / 9 / 3,5 Oq / 10,5 / 3,5 Oq";
+  return oynaTurkum(rama, 2) <= 20 ? "3,5 Oq / 12 / 3,5 Oq" : "3,5 Oq / 15,5 / 3,5 Oq";
+}
+// Oynalar boʻlimidagi turlar (yashirilgani — yoʻq) va butil roʻyxati
+function oynaKatalog() {
+  const n = (typeof oynaNarx === "function" && oynaNarx()) || {}, y = new Set(n.yashirin || []);
+  const sort = (a) => [...a].sort((x, z) => mmSon(x) - mmSon(z));
+  let turlar = Object.entries(n.oyna || {}).filter(([t]) => !y.has(t)).map(([nom, m]) => ({ nom, mm: sort(Object.keys(m || {})) })).filter((t) => t.mm.length);
+  if (!turlar.length) turlar = [{ nom: "Oq", mm: ["3,5", "4", "6", "10"] }];
+  return { turlar, butil: sort(n.butil && n.butil.length ? n.butil.map(String) : BUTIL_STD) };
+}
+// Tarkib oʻzgarsa ham turi roʻyxatda boʻlishi shart emas (eski zakaz) — tanlovda qoʻshib koʻrsatiladi
+function tkTuzat(h) {
+  const { turlar } = oynaKatalog();
+  for (const o of h.oy) {
+    const t = turlar.find((x) => x.nom === o.tur);
+    if (t && !t.mm.includes(o.mm)) o.mm = t.mm.includes("4") && h.oy.length === 1 ? "4" : t.mm[0];
+  }
+  return h;
+}
+function tkQavat(h, q) {
+  const tashqi = h.oy[0] || { tur: "Oq" }, s = tkParse(oynaStd(tkHolat._rama || "F702", q));
+  s.oy[0].tur = tashqi.tur;
+  return tkTuzat(s);
+}
+const tkHolat = {};  // id → {h, qavatlar, qolla, asl}
+function tkBoshla(id, qiymat, rama, qavatlar, qolla) {
+  const asl = `${rama}|${qiymat}|${qavatlar.join()}`;
+  const eski = tkHolat[id];
+  if (!eski || eski.asl !== asl) {
+    tkHolat._rama = rama;
+    let h = tkParse(qiymat);
+    if (!h || !qavatlar.includes(h.oy.length)) h = tkParse(oynaStd(rama, qavatlar.includes(2) ? 2 : qavatlar[0]));
+    tkHolat[id] = { h: tkTuzat(h), qavatlar, asl, rama };
+  }
+  tkHolat[id].qolla = qolla;
+  return tkHtml(id);
+}
+function tkHtml(id) {
+  const s = tkHolat[id], h = s.h, { turlar, butil } = oynaKatalog();
+  const nom = ["Tashqi", "Oʻrta", "Ichki"], xato = tkXato(h);
+  const opt = (v, faol, matn = v) => `<option value="${esc(v)}"${v === faol ? " selected" : ""}>${esc(matn)}</option>`;
+  let q = `<div class="sz-seg">${s.qavatlar.map((n) => `<button data-tk="qavat" data-tk-id="${id}" data-v="${n}" class="${h.oy.length === n ? "faol" : ""}">${n} qavat</button>`).join("")}</div>`;
+  h.oy.forEach((o, i) => {
+    const t = turlar.find((x) => x.nom === o.tur), mmlar = t ? t.mm : [o.mm];
+    const tn = turlar.map((x) => x.nom);
+    if (!tn.includes(o.tur)) tn.push(o.tur);
+    if (i) q += `<label class="tk-qator tk-butil"><span>Butil</span><select data-tk="bt" data-tk-id="${id}" data-i="${i - 1}">${[...new Set([...butil, h.bt[i - 1]])].map((b) => opt(b, h.bt[i - 1], b + " mm")).join("")}</select></label>`;
+    q += `<div class="tk-qator"><span class="namuna" style="background:${oynaRangi(o.tur)}${o.tur.toLowerCase().includes("gul") ? ";background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.55) 0 3px,transparent 3px 7px)" : ""}"></span>
+      <span>${h.oy.length === 1 ? "Oyna" : nom[h.oy.length === 2 && i === 1 ? 2 : i]}</span>
+      <select data-tk="tur" data-tk-id="${id}" data-i="${i}">${tn.map((x) => opt(x, o.tur)).join("")}</select>
+      <select data-tk="mm" data-tk-id="${id}" data-i="${i}">${mmlar.map((m) => opt(m, o.mm, m + " mm")).join("")}</select></div>`;
+  });
+  q += `<div class="tk-jami${xato ? " xato" : ""}">${esc(tkKalit(h))} · <b>${mmMatn(tkJami(h))} mm</b>${xato ? `<br>${esc(xato)}` : ""}</div>
+    <button class="tugma asosiy" data-tk="qolla" data-tk-id="${id}"${xato ? " disabled" : ""}>Qoʻllash</button>`;
+  return `<div class="tk" id="tk-${id}">${q}</div>`;
+}
+function tkQayta(id) { const el = document.getElementById("tk-" + id); if (el) el.outerHTML = tkHtml(id); }
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-tk]");
+  if (!el || !tkHolat[el.dataset.tkId]) return;
+  const id = el.dataset.tkId, s = tkHolat[id];
+  e.stopPropagation();
+  if (el.dataset.tk === "qavat") { tkHolat._rama = s.rama; s.h = tkQavat(s.h, +el.dataset.v); tkQayta(id); }
+  else if (el.dataset.tk === "qolla" && !tkXato(s.h)) {
+    const kalit = tkKalit(s.h);
+    s.asl = null;  // keyingi ochilishda yozuvdan qayta oʻqiladi
+    s.qolla(kalit, oynaTurkum(s.rama, s.h.oy.length));
+  }
+}, true);
+document.addEventListener("change", (e) => {
+  const el = e.target.closest("select[data-tk]");
+  if (!el || !tkHolat[el.dataset.tkId]) return;
+  const id = el.dataset.tkId, h = tkHolat[id].h, i = +el.dataset.i;
+  e.stopPropagation();
+  if (el.dataset.tk === "tur") { h.oy[i].tur = el.value; tkTuzat(h); }
+  else if (el.dataset.tk === "mm") h.oy[i].mm = el.value;
+  else if (el.dataset.tk === "bt") h.bt[i] = el.value;
+  tkQayta(id);
+}, true);
+// Konstruksiya turkumi (boʻlak cheklovi): yangi yozuvda — qavatidan, eskisida — oyna_qalinligi
+function konsTurkum(k) {
+  const j = joriy(k), p = tkParse(j.oyna);
+  return p ? oynaTurkum(j.rama, p.oy.length) : j.qal;
+}
+const bolakQavatlar = (k) => { const j = joriy(k), t = konsTurkum(k); return seriyaQavatlar(j.rama).filter((q) => q === 1 || oynaTurkum(j.rama, q) === t); };
+// Seriya yoki konstruksiya oynasi oʻzgarsa: mos kelmaydigan boʻlak oynasi "konstruksiyadagidek" ga tushadi
+function bolakOynaTuzat(k) {
+  const ruxsat = bolakQavatlar(k);
+  let soni = 0;
+  const yur = (b) => {
+    if (!b) return;
+    const p = tkParse(b.oyna_turi);
+    if (p && !ruxsat.includes(p.oy.length)) { delete b.oyna_turi; soni++; }
+    (b.bolaklar || []).forEach(yur);
+  };
+  yur(k.bolak);
+  return soni;
+}
+
+// yangiOyna (2026-11-30): ilovadagi yangi zakazda oyna yangi yozuvda; argumentsiz — eski "Oq+oq" (eski testlar natijasi oʻzgarmasin)
+function yangiZakaz(yangiYozuv = false) {
+  const z = {
     nom: "Yangi zakaz",
     umumiy: {
       rama: "F702", oyna_qalinligi: 24,
@@ -88,6 +221,8 @@ function yangiZakaz() {
     },
     konstruksiyalar: [],
   };
+  if (yangiYozuv) z.umumiy.tanlov.oyna_turi = oynaStd(z.umumiy.rama);
+  return z;
 }
 
 // ---------- daraxt ----------
@@ -550,7 +685,8 @@ function profilRangi(k) {
 }
 // Oyna turi boʻyicha gradient (boshi, oxiri, chiziq); oddiy oq oyna — null (standart koʻk)
 function oynaTuslari(nom) {
-  const n = String(nom || "").toLowerCase();
+  const tp = tkParse(nom);  // yangi yozuvda — tashqi qatlam (2026-11-30)
+  const n = String(tp ? tp.oy[0].tur : nom || "").toLowerCase();
   if (n.includes("qora")) return ["#79828c", "#2c3137", "#22262b"];
   if (n.includes("koʻzgu") || n.includes("kozgu")) return ["#f4f7f9", "#9eabb6", "#6d7a85"];
   if (n.includes("yod")) return ["#f6d9a6", "#c8893c", "#9a6526"];
@@ -592,7 +728,7 @@ function chizmaSVG(k, opts = {}) {
     const tur = bargOynaTuri(k, p), i = turlar.indexOf(tur), tus = oynaTuslari(tur);
     oynaLambri = lambrimi(tur); oynaLambriTur = tur;
     oynaUslub = tus ? `style="fill:url(#${gid}-oy${i});stroke:${tus[2]}"` : "";
-    oynaGul = String(tur).toLowerCase().includes("gul");
+    oynaGul = String(tkParse(tur) ? tkParse(tur).oy[0].tur : tur).toLowerCase().includes("gul");
   };
   // profil rom rangida (oq — standart)
   const pr = profilRangi(k);
@@ -1686,15 +1822,27 @@ const tugmalar = (amal, qiymat, variantlar) => `<div class="seg">${variantlar.ma
 // Boʻlak oynasi tugmalari (panel va bosib turganda chiqadigan oyna uchun)
 function oynaTugmalari(b, attr) {
   const asosiy = bargOynaTuri({ ...tahrir, bolak: { ...tahrir.bolak, oyna_turi: undefined } }, "") || "Oq+oq";
-  const oz = b.oyna_turi || "", turlar = oynaTurlari();
-  const gul = (o) => (o.toLowerCase().includes("gul") ? ";background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.55) 0 3px,transparent 3px 7px)" : "");
+  const oz = b.oyna_turi || "";
+  const gul = (o) => ((tkParse(o) ? tkParse(o).oy[0].tur : o).toLowerCase().includes("gul") ? ";background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.55) 0 3px,transparent 3px 7px)" : "");
   const tug = (v, nom, rang) => `<button data-${attr}="oyna_turi" data-v="${esc(JSON.stringify(v))}" class="sz-oyna${oz === v ? " faol" : ""}"><span class="namuna" style="background:${oynaRangi(rang)}${gul(rang)}"></span>${esc(nom)}</button>`;
-  return tug("", "Konstruksiyadagidek", asosiy) + turlar.map((o) => tug(o, o, o)).join("") + (!lambriBor() ? "" :
+  const tashqi = (o) => (tkParse(o) ? tkParse(o).oy[0].tur : o);
+  const eski = oz && !yangiOyna(oz) && !lambrimi(oz) ? tug(oz, oz + " (eski)", oz) : "";
+  return tug("", "Konstruksiyadagidek", tashqi(asosiy)) + eski + (!lambriBor() ? "" :
     Object.entries(LAMBRI_TUR).map(([v, [en, yotiq, nom]]) => `<button data-${attr}="oyna_turi" data-v='"${v}"' class="sz-oyna${oz === v ? " faol" : ""}">` +
-      `<span class="namuna lambri-namuna${en === LAMBRI_ALU_ENI ? " lambri-alu" : ""}${yotiq ? " lambri-yotiq" : ""}"></span>${nom}</button>`).join(""));
+      `<span class="namuna lambri-namuna${en === LAMBRI_ALU_ENI ? " lambri-alu" : ""}${yotiq ? " lambri-yotiq" : ""}"></span>${nom}</button>`).join("")) +
+    `<div class="tk-sarlavha">Boshqa oyna</div>` +
+    tkBoshla("b" + attr, yangiOyna(oz) ? oz : asosiy, joriy(tahrir).rama, bolakQavatlar(tahrir), (kalit) => {
+      const bb = tugun(tahrir.bolak, tanlangan);
+      if (!bb) return;
+      saqlaTarix();
+      bb.oyna_turi = kalit;
+      $("oyna-qalqib").hidden = true;
+      yangila();
+    });
 }
 function oynaSarlavha(p) {
   const ot = bargOynaTuri(tahrir, p) || "Oq+oq";
+  if (yangiOyna(ot)) { const p = tkParse(ot); return p ? `${tkKalit(p)} · ${mmMatn(tkJami(p))} mm` : ot; }
   if (oynaTurlari().includes(ot) || lambrimi(ot)) return ot;
   let bor = false;
   try { bor = ot in (JSON.parse(ol("narxlar")).steklopaket_som || {}); } catch (e) {}
@@ -2188,7 +2336,8 @@ function seriyaRangTuzat(rama, ornatFn, j) {
 const aldmi = (rama) => rama === "183";
 
 function oynaRangi(nom) {
-  const n = nom.toLowerCase();
+  const tp = tkParse(nom);
+  const n = (tp ? tp.oy[0].tur : nom || "").toLowerCase();
   if (n.includes("qora")) return "#34383d";
   if (n.includes("koʻzgu") || n.includes("kozgu")) return "#a9b4bd";
   if (n.includes("yod")) return "#e59a3a";
@@ -2418,6 +2567,20 @@ function szKorinish(bitta) {
   $("sozlama-yop").style.display = bitta ? "none" : "";
 }
 function sozlamaYop() { $("sozlama-oyna").hidden = true; szFokus = null; }
+// ⚙ oyna tarkibi qoʻllandi: tur va turkum (oyna_qalinligi) birga yoziladi, mos kelmaydigan boʻlak oynalari tozalanadi
+function szOynaQolla(kalit, turkum) {
+  saqlaTarix();
+  ornat("t", "oyna_turi", kalit);
+  ornat("s", "oyna_qalinligi", turkum);
+  zakazBolakOynaTuzat();
+  if (szFokus != null && szBitta) sozlamaYop(); else sozlamaOynasi();
+  yangila();
+}
+function zakazBolakOynaTuzat() {
+  let soni = 0;
+  for (const k of new Set([tahrir, ...zakaz.konstruksiyalar])) if (k && k.bolak) soni += bolakOynaTuzat(k);
+  if (soni) holat(`${soni} ta boʻlak oynasi konstruksiya oynasiga qaytarildi (qalinligi mos emas edi)`);
+}
 
 function sozlamaHtml() {
   const k = tahrir;
@@ -2425,7 +2588,7 @@ function sozlamaHtml() {
   const faol = (shart) => (shart ? " faol" : "");
   const turkum = RANG_TURKUMLARI.find((r) => r[0] === j.rang) || RANG_TURKUMLARI[2];
   const alohida = k.rama != null || k.oyna_qalinligi != null || (k.tanlov && Object.keys(k.tanlov).length);
-  const gul = (o) => (o.toLowerCase().includes("gul") ? ";background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.55) 0 3px,transparent 3px 7px)" : "");
+  const gul = (o) => ((tkParse(o) ? tkParse(o).oy[0].tur : o).toLowerCase().includes("gul") ? ";background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.55) 0 3px,transparent 3px 7px)" : "");
   return `
     <label class="belgi sz-rejim"><input type="checkbox" data-sz-faqat ${faqatShu ? "checked" : ""}> Faqat shu konstruksiyaga</label>
     <p class="xira sz-izoh">${faqatShu ? "Tanlov faqat shu konstruksiyaga yoziladi." : "Tanlov butun zakazga (hamma konstruksiyaga) yoziladi."}</p>
@@ -2442,8 +2605,7 @@ function sozlamaHtml() {
     ${aldmi(j.rama) ? `<div class="xira">Aldoks: rom, fortochka, eshik, arka, portal, lambri (PVX); oyna 20 mm.</div>` : ""}
 
     <div class="sz-bolim">Oyna</div>
-    <div class="sz-seg">${seriyaOynalar(j.rama).map((v) => [v, { 20: "20 mm", 24: "24 mm (ikki qavat)", 32: "32 mm" }[v] || v + " mm"]).map(([v, y]) => `<button data-sz="s:oyna_qalinligi" data-v="${v}" class="${faol(j.qal === v)}">${y}</button>`).join("")}</div>
-    <div class="sz-oynalar">${oynaTurlari().map((o) => `<button data-sz="t:oyna_turi" data-v="${esc(JSON.stringify(o))}" class="sz-oyna${faol(j.oyna === o)}"><span class="namuna" style="background:${oynaRangi(o)}${gul(o)}"></span>${esc(o)}</button>`).join("")}</div>
+    <div class="sz-tarkib">${yangiOyna(j.oyna) ? "" : `<p class="xira">Hozir: ${esc(j.oyna || "—")} · ${j.qal} mm (eski yozuv, narxi Sheets dan). Yangisini tanlab “Qoʻllash” bosing.</p>`}${tkBoshla("sz", j.oyna, j.rama, seriyaQavatlar(j.rama), szOynaQolla)}</div>
 
     ${pvxmi(j.rama) || aldmi(j.rama) || yangiTermo(j.rama) ? "" : `<div class="sz-bolim">Rama profili</div>
     <div class="sz-ramalar">${(pvxmi(j.rama) ? PVX_RAMALAR : RAMALAR).map(([v, y, iz]) => `<button data-sz="s:rama" data-v="${esc(JSON.stringify(v))}" class="sz-rama${faol(j.rama === v)}"><svg viewBox="0 0 40 40" class="ik"><path d="M6 34V6h28" fill="none" stroke="currentColor" stroke-width="${v === "F703" ? 6 : 3.5}"/></svg><b>${y}</b><span>${iz}</span></button>`).join("")}</div>`}
@@ -2519,6 +2681,13 @@ function szBos(b) {
     if (kalit === "rama") {
       const q = joriy(tahrir).qal;
       if (!seriyaOynalar(v).includes(q)) ornat("s", "oyna_qalinligi", seriyaOynaStd(v));
+      const ot = tkParse(joriy(tahrir).oyna);
+      if (ot) {
+        const qv = seriyaQavatlar(v).includes(ot.oy.length) ? ot.oy.length : 2;
+        if (qv !== ot.oy.length) { ornat("t", "oyna_turi", oynaStd(v, qv)); holat(`Bu seriyada ${ot.oy.length} qavatli oyna yoʻq — standart oyna qoʻyildi`); }
+        ornat("s", "oyna_qalinligi", oynaTurkum(v, qv));
+      }
+      zakazBolakOynaTuzat();
       seriyaRangTuzat(v, (t_, k_, x_) => ornat(t_, k_, x_), joriy(tahrir));
     }
     // rang turkumi almashsa, rang nomi shu turkumning birinchisi boʻladi

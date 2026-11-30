@@ -318,18 +318,19 @@ export function oyna_kalit(t) {
   return tar ? tar.kalit : t;
 }
 
+const _sonmi = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 export function oyna_som(narxlar, t) {
   const tar = oyna_tarkibi(t);
   const on = get(narxlar || {}, "oyna_narx") || {};
   let jami = 0;
   for (const [mm, tur] of tar.oynalar) {
     const v = get(get(get(on, "oyna") || {}, tur) || {}, _mm(mm));
-    if (v === null || v === undefined) return null;
+    if (!_sonmi(v)) return null;  // yoʻq yoki son emas — narxsiz
     jami += v;
   }
   if (tar.qavat > 1) {
     const x = get(get(on, "xizmat") || {}, String(tar.qavat));
-    if (x === null || x === undefined) return null;
+    if (!_sonmi(x)) return null;
     jami += x;
   }
   return jami;

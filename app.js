@@ -57,6 +57,7 @@ async function yukla() {
     kursQollash();
     jonliNarx();
     narxServerdan();
+    oynaStdOl();
     const oxirgi = ol("oxirgi_zakaz");
     if (oxirgi) zakazniOch(oxirgi, true);
     zakazlarniOl();
@@ -119,7 +120,7 @@ function kursQollash() {
   }
   return false;
 }
-const narxToza = (m) => { try { const o = JSON.parse(m); delete o.manba; delete o.kurs; return JSON.stringify(o); } catch (e) { return ""; } };
+const narxToza = (m) => { try { const o = JSON.parse(m); delete o.manba; delete o.kurs; delete o.oyna_narx; return JSON.stringify(o); } catch (e) { return ""; } };
 // Server nusxasi boʻyicha narx va kursni qoʻllash; oʻzgarsa qayta hisob
 function serverniQollash(xabar) {
   const yangi = boshNarx();
@@ -149,6 +150,7 @@ function narxServerdan() {
     if (q && q.uid === uid && q.v == null) saqla("narx_qolda", JSON.stringify({ uid, v: sn ? sn.narx_versiya || 0 : 0 }));
     serverniQollash(true);
     await adminYukla();
+    await oynaServerdan();
   })().finally(() => { narxSorov = null; });
   return narxSorov;
 }
@@ -274,7 +276,7 @@ function narxlarniQoy(matn) {
     if (matn) xato("Bu fayl narxlar fayli emas (narxlar.json kerak).");
     return false;
   }
-  if (HS) HS.narxlarniQoy(HS.jsonLoads(matn));
+  if (HS) narxHSga(matn);
   saqla("narxlar", matn);
   if (!$("kurs").value) $("kurs").value = ol("kurs") || narx.kurs || 12000;
   $("versiya").textContent = "Hisob: " + $("versiya").dataset.hisob + " · Narxlar: " + (narx.manba || "yuklangan").slice(0, 80);
@@ -521,7 +523,7 @@ const m2 = (x) => son(x, 2) + " m²";
 const mijozRejim = () => ol("mijoz_rejimi") === "1";
 function kTeglar(k) {
   const u = zakaz.umumiy, t = { ...(u.tanlov || {}), ...(k.tanlov || {}) };
-  return [k.rama || u.rama, t.rang_nomi || t.rang, (t.oyna_turi || "") + " " + (k.oyna_qalinligi || u.oyna_qalinligi || 24) + " mm",
+  return [k.rama || u.rama, t.rang_nomi || t.rang, oynaYorliq(t.oyna_turi, k.oyna_qalinligi || u.oyna_qalinligi || 24),
     t.podokonnik && !/"tur":"eshik"/.test(JSON.stringify(k.bolak || {})) ? "podokonnik " + t.podokonnik : null].filter(Boolean);
 }
 // Mijozga narx (soʻm): mijozga PDF dagi formula — qator = (tannarx + otxod tuzatma ulushi) × seriya ustamasi × kurs,
@@ -539,6 +541,24 @@ function hisobMos(n = natija) {
   let j = 0;
   for (const k of zakaz.konstruksiyalar) if ((k.soni ?? 1) !== 0) m.set(k, n.konstruksiyalar[j++]);
   return m;
+}
+// Oyna narxi namunasi narxlar.enc ichida: Sheets / server narxi bilan ochilgan qurilmada ham bir marta olinadi (fonda)
+async function oynaStdOl() {
+  if (ol("oyna_narx_std")) return;
+  try {
+    const m = await shifrliNarx();
+    const o = m && JSON.parse(m).oyna_narx;
+    if (o) { saqla("oyna_narx_std", JSON.stringify(o)); oynaQollash(); }
+  } catch (e) {}
+}
+// Hisobga narx: asl matn + oyna narxi (Oynalar boʻlimi, katalog.js oynaNarx). ol("narxlar") asl holicha qoladi.
+function narxHSga(matn) {
+  const n = HS.jsonLoads(matn);
+  if (n.oyna_narx) saqla("oyna_narx_std", JSON.stringify(n.oyna_narx));
+  const o = oynaNarx();
+  if (o) n.oyna_narx = o;
+  HS.narxlarniQoy(n);
+  oynaOxirgi = oynaNarxMatn() || "";
 }
 // Oddiy rejim qatori ($): yolgʻiz narx + otxod tuzatmasi ulushi (narxga mutanosib) — Σ qatorlar = TANNARX (n.jami_usd)
 function qatorTannarx(n = natija) { return qoldiqBilan(n, (x) => x.jami_usd + tuzUlush(n, x), n.jami_usd, 0.01); }
@@ -1327,7 +1347,7 @@ $("kiritish").addEventListener("click", () => {
 $("yangi").addEventListener("click", () => {
   // Joriy zakaz arxivda saqlangan (Zakazlarim), shuning uchun soʻramaymiz
   if (!ol("narxlar")) { xato("Avval narxlar faylini yuklang."); return; }
-  zakaz = yangiZakaz();
+  zakaz = yangiZakaz(true);
   belgila(zakaz);
   saqla("oxirgi_zakaz", JSON.stringify(zakaz));
   hisobla();
@@ -1538,7 +1558,8 @@ function pdfHtml(o) {
       <div class="p-blok-ich"><div class="p-rasm">${chizmaSVG(k, { kichik: !o.olcham, qanotYoz: qanot })}</div>
       <div class="p-param"><div class="p-param-jad"><table>${qator2("Oʻlchami", `${k.L} × ${k.H} sm`)}${qator2("Seriya", kSeriya(k, x))}${qator2("Rama", kRama(k))}
         ${qator2("Rangi", t.rang_nomi ? `${t.rang} (${t.rang_nomi})` : t.rang)}
-        ${qator2("Oynasi", `${turlar.join(", ")}${turlar.length ? " · " : ""}${k.oyna_qalinligi || u.oyna_qalinligi || 24} mm`)}
+        ${qator2("Oynasi", turlar.length && turlar.every((x) => tkParse(x)) ? turlar.map((x) => oynaYorliq(x)).join("; ")
+          : `${turlar.join(", ")}${turlar.length ? " · " : ""}${k.oyna_qalinligi || u.oyna_qalinligi || 24} mm`)}
         ${qator2("Yuzasi", son(yuza(k), 2) + " m²")}${qator2("Soni", `${soni} dona`)}
         ${esh ? qator2("Ruchka", esh.ruchka) + qator2("Zamok", esh.zamok) + qator2("Petlya", esh.petlya) + qator2("Ochilishi", esh.ochilish.join("; ")) : ""}
         ${k.eslatma ? `<tr class="p-izoh-q"><th>Izoh</th><td>${esc(k.eslatma)}</td></tr>` : ""}</table></div>${narxQuti}</div></div></div>`;
@@ -2030,8 +2051,14 @@ async function rasmCanvas(f, maks) {
   return c;
 }
 function pdfmi(f) { return f.type === "application/pdf" || /\.pdf$/i.test(f.name || ""); }
-function oynaTurlari() {
-  try { return Object.keys(JSON.parse(ol("narxlar")).steklopaket_som || {}); } catch (e) { return []; }
+// AI ga roʻyxat (2026-11-30): yangi yozuvdagi standart tarkiblar (tashqi qatlam — har tur)
+function aiOynaRoyxati() {
+  return oynaKatalog().turlar.filter((t) => t.mm.includes("3,5")).flatMap((t) => [`3,5 ${t.nom} / 12 / 3,5 Oq`, `3,5 ${t.nom} / 15,5 / 3,5 Oq`]);
+}
+// Yorliq: yangi yozuv — "3,5 Oq gul / 12 / 3,5 Oq · 19 mm", eskisi — "Oq+oq 24 mm"
+function oynaYorliq(tur, qal) {
+  const p = tkParse(tur);
+  return p ? `${tkKalit(p)} · ${mmMatn(tkJami(p))} mm` : `${tur || ""} ${qal} mm`;
 }
 async function aiKorinish() {
   if (!aiFayl || pdfmi(aiFayl)) { $("ai-korinish").hidden = true; return; }
@@ -2075,7 +2102,7 @@ async function aiSorov(xabarlar) {
   const javob = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": kalit, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: 16000, system: AI_TIZIM.replace("OYNA_ROYXATI", oynaTurlari().join(", ") || "—"), output_config: { effort: "medium" }, messages: xabarlar }),
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 16000, system: AI_TIZIM.replace("OYNA_ROYXATI", aiOynaRoyxati().join(", ") || "—"), output_config: { effort: "medium" }, messages: xabarlar }),
   });
   const d = await javob.json().catch(() => ({}));
   if (!javob.ok) {
@@ -2145,7 +2172,7 @@ $("ai-boshla").addEventListener("click", async () => {
     $("ai-matn").innerHTML = `<p class="ogoh">${esc(e.message)}</p>`;
     return;
   }
-  if (aiRejim === "yangi" || !zakaz) { zakaz = yangiZakaz(); belgila(zakaz); }
+  if (aiRejim === "yangi" || !zakaz) { zakaz = yangiZakaz(true); belgila(zakaz); }
   aiSuhbat = { r, javob: {}, matn: {}, dollar: r.dollar };
   aiSavolKorsat();
 });
@@ -2204,7 +2231,9 @@ function aiQur() {
     if (k.tanlov && typeof k.tanlov === "object") {
       const t = k.tanlov.oyna_turi, pk = k.tanlov.podokonnik;
       const tl = {}, rt = RANG_TURKUMLARI.find((x) => x[0] === k.tanlov.rang);
-      if (oynaTurlari().includes(t)) tl.oyna_turi = t;
+      // faqat yangi yozuv, chegarada va seriyada bor qavat (eski "Oq+oq" — zakaz oynasi qoladi)
+      const tp = tkParse(t), ram = k.rama || zakaz.umumiy.rama;
+      if (tp && !tkXato(tp) && seriyaQavatlar(ram).includes(tp.oy.length)) tl.oyna_turi = tkKalit(tp);
       if ([15, 20, 25, 30, 35, 40, 45].includes(pk)) tl.podokonnik = pk;
       if (rt) { tl.rang = rt[0]; tl.rang_nomi = (rt[2].find((x) => x[0] === k.tanlov.rang_nomi) || rt[2][0])[0]; }
       if (Object.keys(tl).length) k.tanlov = tl; else delete k.tanlov;
