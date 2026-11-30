@@ -1,6 +1,6 @@
 // tannarx.py ning JS nusxasi (2026-11-29): zakaz tannarxi (ilova). Qoidalar — tannarx.py da.
 import { PyDict, get, nolmi, pyCmp, pyFloat, pyRound, pyRoundInt, pyS, pySum, req, sorted, kalit as pyKalit } from "./py.js";
-import { HisobXato, LAMBRI_ALU, LAMBRI_ALU_YOTIQ, hivich_metr, narx_kaliti, profil_narxi } from "./hisob.js";
+import { HisobXato, LAMBRI_ALU, LAMBRI_ALU_YOTIQ, hivich_metr, narx_kaliti, oyna_som, oyna_tarkibi, profil_narxi } from "./hisob.js";
 import { ARKA_OYNA, LAPSHA_SAMOREZ, MEDVED_SAMOREZ, narxlarni_oqi } from "./hisobot.js";
 import { hisobla_zakaz } from "./zakaz.js";
 import { OTXOD_USULLARI, STANDART_USUL, STRAXOVKA, _konstruksiya_rangi } from "./raskroy.js";
@@ -16,6 +16,10 @@ function _narx(kalit, narxlar, kurs) {
     const profil = narx_kaliti(artikul);
     const hivich = profil_narxi(narxlar, profil, izoh);
     return yoq(hivich) ? null : hivich / hivich_metr(profil, req(narxlar, "hivich_m"));
+  }
+  if (bolim === "Oyna" && oyna_tarkibi(artikul)) {
+    const som = oyna_som(narxlar, artikul);  // yangi yozuv (2026-11-30): oynalar + paket xizmati
+    return som === null ? null : som / kurs;
   }
   if (bolim === "Oyna") {
     const tur = get(get(narxlar, "steklopaket_som", {}), artikul, {});

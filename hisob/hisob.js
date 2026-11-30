@@ -78,7 +78,7 @@ export const ALDOKS = Seriya("Aldoks", "182", "181", D("1.3"), D(1), D(0), false
   fortochka_oyna: D(1), arka_profilsiz: true, chift: "109",
 });
 export const SERIYA_RAMA = new Map([["F702", TERMO70], ["F703", TERMO70], ["7051", ENGELBERG], ["183", ALDOKS]]);
-export const ALDOKS_PROFILLARI = new Set(["183", "181", "182", "105", "185", "198", "109"]);
+export const ALDOKS_PROFILLARI = new Set(["183", "181", "182", "105", "104", "185", "198", "109"]);
 export const IMPOST_RAMA = new Map([["M702", "F702"], ["7053", "7051"], ["182", "183"]]);
 export const ENGELBERG_PROFILLARI = new Set(["7051", "7052", "7053", "7054", "7055", "7056", "7057", "7058", "0701", "0703", "0701-2", "0703-2", "0702-2"]);
 export const ENG_METALL = ["1.5", "2"];
@@ -98,6 +98,8 @@ export const TERMO_SERIYALAR = [];
 export const TERMO_MALUMOT = new Map();
 export const TERMO_PROFIL = new Map();
 export const PVX_XATOLAR = [];
+// bir qavatli oyna (2026-11-30): seriya → [shtapik, shu qalinlikdan (Decimal|null), boshqa shtapik]; 6000 lar json "yakka" dan
+export const YAKKA_OYNA = new Map([["Aldoks", ["104", null, null]]]);
 let seriyalarBor = false;
 
 // seriyalar.json matni (jsonLoads bilan oʻqilgan obyekt) — bir marta chaqiriladi
@@ -173,7 +175,8 @@ function _pvx_bitta(sr, umumiy) {
   if (eshik_qanot.some((p) => TABAQA_AYIRMA.has(p) && !umumiy_eshik.has(p)))
     throw new Error(`${sr.nomi}: eshik qanoti kodi boshqa seriyada bor`);
   const metallKodlar = [...new Set([...pyValues(metall), ...pyValues(eshik_metall)])];
-  let kodlar = [kosa, qanot, urta, ...pyValues(req(sr, "shtapik")), ...metallKodlar];
+  const yakka = get(sr, "yakka");
+  let kodlar = [kosa, qanot, urta, ...pyValues(req(sr, "shtapik")), ...(yakka ? [req(yakka, "shtapik")] : []), ...metallKodlar];
   if (t != null) {
     kodlar = [...kodlar, ...eshik_qanot, t.shtulp];
     for (const p of [...eshik_qanot, t.shtulp]) {
@@ -189,6 +192,10 @@ function _pvx_bitta(sr, umumiy) {
   for (const p of kodlar) {
     umumiy.set(p, JSON.stringify([get(ob(sr, "nom_oq"), p), get(ob(sr, "nom_lam"), p)]));
     PVX_PROFIL.set(p, sr);
+  }
+  if (yakka) {
+    const q = pyItems(get(yakka, "qalin") || {});
+    YAKKA_OYNA.set(sr.nomi, [req(yakka, "shtapik"), q.length ? Df(q[0][0]) : null, q.length ? q[0][1] : null]);
   }
   RAMA_R.set(kosa, r);
   IMPOST_YARMI.set(urta, yarmi);
@@ -263,6 +270,69 @@ export function oyna_qalinligi(k, umumiy = null) {
   if (q) return parseInt(q, 10);
   const sr = SERIYA_RAMA.get(get(k, "rama") || get(umumiy, "rama"));
   return sr ? sr.oyna_standart : 24;
+}
+
+// Oyna tarkibi (foydalanuvchi, 2026-11-30) — hisob.py dagi bilan bir xil
+export const OYNA_QAVAT_CHEGARA = new Map([[2, [D("18.5"), D(25)]], [3, [D(29), D(32)]]]);
+export const ALD_YU_YOQ = D(10);
+
+export function _mm(x) {
+  let t = x.toString();
+  if (t.includes(".")) t = t.replace(/0+$/, "").replace(/\.$/, "");
+  return t.replace(".", ",");
+}
+
+export function oyna_tarkibi(t) {
+  if (typeof t !== "string" || !/^[ \t\n\r\f\v]*[0-9]/.test(t)) return null;
+  const qism = t.split("/").map((x) => x.trim());
+  if (qism.length % 2 === 0 || qism.length > 5) throw new HisobXato(`Oyna tarkibi notoʻgʻri: ${t} (oyna / butil / oyna)`);
+  const oynalar = [], butillar = [];
+  qism.forEach((q, i) => {
+    if (i % 2 === 0) {
+      const m = /^([0-9]+(?:[.,][0-9]+)?)[ \t\n\r\f\v]*(?:mm)?[ \t\n\r\f\v]+([^ \t\n\r\f\v][^]*)$/.exec(q);
+      if (!m) throw new HisobXato(`Oyna tarkibi notoʻgʻri: ${t} (oyna: "3,5 Oq")`);
+      oynalar.push([D(m[1].replace(",", ".")), m[2].trim()]);
+    } else {
+      const m = /^([0-9]+(?:[.,][0-9]+)?)[ \t\n\r\f\v]*(?:mm)?$/.exec(q);
+      if (!m) throw new HisobXato(`Oyna tarkibi notoʻgʻri: ${t} (butil: "12")`);
+      butillar.push(D(m[1].replace(",", ".")));
+    }
+  });
+  if ([...oynalar.map(([o]) => o), ...butillar].some((x) => x.le(0))) throw new HisobXato(`Oyna tarkibi notoʻgʻri: ${t} (qalinlik musbat)`);
+  const jami = pySum(oynalar.map(([o]) => o), D(0)).add(pySum(butillar, D(0)));
+  const qavat = oynalar.length;
+  if (qavat > 1) {
+    const [a, b] = OYNA_QAVAT_CHEGARA.get(qavat);
+    if (!(a.le(jami) && jami.le(b))) throw new HisobXato(`${qavat} qavatli oyna ${_mm(a)}–${_mm(b)} mm boʻladi: ${t} = ${_mm(jami)} mm`);
+  }
+  const qatlam = [];
+  oynalar.forEach(([mm, tur], i) => {
+    if (i) qatlam.push(_mm(butillar[i - 1]));
+    qatlam.push(`${_mm(mm)} ${tur}`);
+  });
+  return { oynalar, butillar, jami, qavat, kalit: qatlam.join(" / ") };
+}
+
+export function oyna_kalit(t) {
+  const tar = oyna_tarkibi(t);
+  return tar ? tar.kalit : t;
+}
+
+export function oyna_som(narxlar, t) {
+  const tar = oyna_tarkibi(t);
+  const on = get(narxlar || {}, "oyna_narx") || {};
+  let jami = 0;
+  for (const [mm, tur] of tar.oynalar) {
+    const v = get(get(get(on, "oyna") || {}, tur) || {}, _mm(mm));
+    if (v === null || v === undefined) return null;
+    jami += v;
+  }
+  if (tar.qavat > 1) {
+    const x = get(get(on, "xizmat") || {}, String(tar.qavat));
+    if (x === null || x === undefined) return null;
+    jami += x;
+  }
+  return jami;
 }
 
 export function hivich_metr(kalit, standart) {
@@ -383,7 +453,7 @@ const UCH_TURI = {
 };
 
 export class Hisob {
-  constructor(oyna_qalinligi, vertikal_r = true, lam = D(0), seriya = null, metall = "1.5") {
+  constructor(oyna_qalinligi, vertikal_r = true, lam = D(0), seriya = null, metall = "1.5", oyna_turi = null) {
     this.seriya = seriya || TERMO70;
     if (!ENG_METALL.includes(metall)) throw new HisobXato(`Metall qalinligi notoʻgʻri: ${metall} (1.5 yoki 2)`);
     this.metall = metall;
@@ -391,6 +461,8 @@ export class Hisob {
     this.eshik_tur = "balkon";
     this.shtapik = this.seriya.shtapik_qalinligi.add(lam);
     const turlar = this.seriya.shtapik.size ? [...this.seriya.shtapik.keys()] : SHTAPIK_TURLARI;
+    this.asosiy_oyna = oyna_tarkibi(oyna_turi) ? oyna_turi : null;
+    if (this.asosiy_oyna) oyna_qalinligi = this._turkum(oyna_tarkibi(oyna_turi)) ?? Math.min(...turlar);
     if (!(typeof oyna_qalinligi === "number" && turlar.includes(oyna_qalinligi))) {
       throw new HisobXato(`Oyna qalinligi uchun shtapik yoʻq: ${s(oyna_qalinligi)} mm (faqat ${[...turlar].sort((a, b) => a - b).map(String).join(" yoki ")})`);
     }
@@ -429,6 +501,8 @@ export class Hisob {
     this.oyna_rezinasi = D(0);
     this.tabaqa_oyna_soni = 0;
     this.gluxoy_oyna_soni = 0;
+    this.yakka_oyna_soni = 0;
+    this.oyna_rezinasi_yu_yoq = D(0);
     this.arka = null;
     this.segment = false;
     this.segment_ramalar = 0;
@@ -511,11 +585,16 @@ export class Hisob {
     if (LAMBRI_TURLARI.has(this.joriy_oyna)) return this.lambri(joy, ichki_en, ichki_boy, truthy(arka) ? arka : past);
     const en = ichki_en.sub(ayirma), boy = ichki_boy.sub(ayirma);
     if (en.le(0) || boy.le(0)) throw new HisobXato(`${joy} oynasi uchun joy yetmaydi: ${en} × ${boy}`);
-    const key = [joy, en, boy, this.joriy_oyna];
+    const key = [joy, en, boy, oyna_kalit(this.joriy_oyna)];
     dinc(this.oynalar, key, 1);
-    this.oyna_rezinasi = this.oyna_rezinasi.add(D(2).mul(en).add(D(yonlar).mul(boy)).add(8).add(arka).add(past));
+    const rez = D(2).mul(en).add(D(yonlar).mul(boy)).add(8).add(arka).add(past);
+    this.oyna_rezinasi = this.oyna_rezinasi.add(rez);
     if (truthy(arka) || truthy(past)) this.arka_oyna_m2 = this.arka_oyna_m2.add(en.mul(boy).div(10000));
-    if (joy === "Gluxoy") this.gluxoy_oyna_soni += 1;
+    const tar = this._tarkib();
+    if (tar && tar.qavat === 1) {
+      this.yakka_oyna_soni += 1;
+      if (this.seriya === ALDOKS && tar.jami.ge(ALD_YU_YOQ)) this.oyna_rezinasi_yu_yoq = this.oyna_rezinasi_yu_yoq.add(rez);
+    } else if (joy === "Gluxoy") this.gluxoy_oyna_soni += 1;
     else this.tabaqa_oyna_soni += 1;
     const tekis = 2 - pos(arka) - pos(past);
     if (tekis) this.detal("Shtapik gorizontal", this.sht_nomi(), ichki_en, tekis);
@@ -567,8 +646,33 @@ export class Hisob {
     }
   }
 
+  _tarkib() { return oyna_tarkibi(this.joriy_oyna !== null && this.joriy_oyna !== undefined ? this.joriy_oyna : this.asosiy_oyna); }
+
+  _turkum(tar) {
+    const turlar = [...(this.seriya.shtapik.size ? [...this.seriya.shtapik.keys()] : SHTAPIK_TURLARI)].sort((a, b) => a - b);
+    if (tar.qavat === 1) {
+      if (!YAKKA_OYNA.has(this.seriya.nomi)) throw new HisobXato(`${this.seriya.nomi}da bir qavatli oyna yoʻq: ${tar.kalit}`);
+      return null;
+    }
+    if (tar.qavat === 3) {
+      if (!turlar.includes(32)) throw new HisobXato(`${this.seriya.nomi}da 3 qavatli oyna yoʻq: ${tar.kalit}`);
+      return 32;
+    }
+    return turlar[0];
+  }
+
   sht_nomi(vertikal = false) {
-    const g = this.qalinlik;
+    let g = this.qalinlik;
+    const tar = this._tarkib();
+    if (tar) {
+      g = this._turkum(tar);
+      if (g !== null && g !== this.qalinlik)
+        throw new HisobXato(`Boʻlak oynasi (${tar.kalit}) konstruksiya oynasidan boshqa qalinlikda (${g} va ${s(this.qalinlik)} mm shtapik) — bir xil turkumdagi oyna tanlang`);
+      if (g === null) {
+        const [sht, chegara, qalin] = YAKKA_OYNA.get(this.seriya.nomi);
+        return chegara !== null && tar.jami.ge(chegara) ? qalin : sht;
+      }
+    }
     if (this.seriya.shtapik.size) {
       if (!this.seriya.shtapik.has(g)) throw new KeyErr(g);
       return this.seriya.shtapik.get(g);
@@ -592,9 +696,11 @@ export class Hisob {
     if (LAMBRI_TURLARI.has(this.joriy_oyna)) throw new HisobXato("Shakldor (portal) oynaga lambri hozircha yoʻq");
     const en = ichki_en.sub(D("1.5")), boy = ichki_boy.sub(D("1.5"));
     if (en.le(0) || boy.le(0)) throw new HisobXato(`Portal oynasi uchun joy yetmaydi: ${en} × ${boy}`);
-    const key = ["Gluxoy (shakl)", en, boy, this.joriy_oyna];
+    const key = ["Gluxoy (shakl)", en, boy, oyna_kalit(this.joriy_oyna)];
     dinc(this.oynalar, key, 1);
-    this.gluxoy_oyna_soni += 1;
+    const tar = this._tarkib();
+    if (tar && tar.qavat === 1) this.yakka_oyna_soni += 1;
+    else this.gluxoy_oyna_soni += 1;
     this.arka_oyna_m2 = this.arka_oyna_m2.add(en.mul(boy).div(10000));
     let rezina = D(8).add(pySum(yoylar.map(([e, c]) => e.add(c))));
     for (const u of tekis_gor) {
@@ -609,6 +715,7 @@ export class Hisob {
     }
     for (const [e, c] of yoylar) this.egilgan("Shtapik arka", this.sht_nomi(), e, c, false);
     this.oyna_rezinasi = this.oyna_rezinasi.add(rezina);
+    if (tar && tar.qavat === 1 && this.seriya === ALDOKS && tar.jami.ge(ALD_YU_YOQ)) this.oyna_rezinasi_yu_yoq = this.oyna_rezinasi_yu_yoq.add(rezina);
   }
 
   tabaqa(joy, profil, en, boy, { shtulp_yonida = false, rom = false, dvaynoy = false, fortochka = null, arka = D(0), past = D(0),
@@ -1323,7 +1430,7 @@ export function hisobla(k) {
   if (seriya.rang_yoq.includes(rang)) throw new HisobXato(`${seriya.nomi}da ${rang} rangi yoʻq`);
   const lam = rang === "Laminatsiya" && !seriya.laminat_yoq ? LAMINAT_QOSHIMCHA : D(0);
   const metall = s(get(tanlov, "eng_metall") || "1.5");
-  const h = new Hisob(get(k, "oyna_qalinligi", seriya.oyna_standart), vertikal === "R", lam, seriya, metall);
+  const h = new Hisob(get(k, "oyna_qalinligi", seriya.oyna_standart), vertikal === "R", lam, seriya, metall, get(tanlov, "oyna_turi"));
   h.eshik_tur = get(tanlov, "eshik_tur") || "balkon";
   if (h.eshik_tur !== "balkon" && h.eshik_tur !== "yengil") throw new HisobXato(`Eshik turi balkon yoki yengil boʻlishi kerak: ${s(h.eshik_tur)}`);
   if (!seriya.eshik && truthy(get(k, "arka"))) throw new HisobXato(`${seriya.nomi}: arka hozircha yoʻq`);
@@ -1398,6 +1505,9 @@ export function hisobla(k) {
     arka_burchak: h.burchaklar.items().filter(([kk]) => !h.profillar.has(kk))
       .map(([[n, p, u], m]) => ({ nomi: n, profil: p, uzunlik: u.toNumber(), burchak: m })),
     arka_oyna_m2: h.arka_oyna_m2.toNumber(),
+    ...(h.yakka_oyna_soni ? { yakka_oyna_soni: h.yakka_oyna_soni } : {}),
+    ...(truthy(h.oyna_rezinasi_yu_yoq) ? { oyna_rezinasi_yu_yoq: h.oyna_rezinasi_yu_yoq.toNumber() } : {}),
+    ...(h.asosiy_oyna ? { oyna_turkum: h.qalinlik } : {}),
   };
   return natija;
 }

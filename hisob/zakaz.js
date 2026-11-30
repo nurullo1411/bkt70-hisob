@@ -1,6 +1,6 @@
 // zakaz.py ning JS nusxasi (2026-11-29): koʻp konstruksiyali zakaz miqdorlari va otxod qatorlari (Sheets kataklarisiz).
 import { ZeroDivisionError, PyDict, get, nolmi, pyRound, pyRoundInt, pyS, req } from "./py.js";
-import { SERIYA_RAMA, HisobXato, asl_profil, kesish_profili, kesish_turkumi, narx_kaliti, narx_turkumi, oyna_qalinligi, rangsiz_profil } from "./hisob.js";
+import { SERIYA_RAMA, HisobXato, asl_profil, kesish_profili, kesish_turkumi, narx_kaliti, narx_turkumi, oyna_kalit, oyna_qalinligi, oyna_tarkibi, rangsiz_profil } from "./hisob.js";
 import { hisobot, narxlarni_oqi } from "./hisobot.js";
 import { OTXOD_USULLARI, _konstruksiya_rangi, otxod_hisobi, sklad_bolaklari, sklad_otxod_hisobi, togri_sklad_bolaklari } from "./raskroy.js";
 
@@ -12,7 +12,11 @@ export function _birlashtir(umumiy, k) {
 
 function _qator_kaliti(t, k, narxlar = null, rang_nomi = null) {
   if (t.bolim === "Profil") return ["Profil", t.nomi, narx_turkumi(narxlar || {}, t.nomi, req(k.tanlov, "rang"), rang_nomi), t.birlik];
-  if (t.bolim === "Oyna") return ["Oyna", get(t, "oyna_turi") || req(k.tanlov, "oyna_turi"), oyna_qalinligi(k), t.birlik];
+  if (t.bolim === "Oyna") {
+    const tur = get(t, "oyna_turi") || req(k.tanlov, "oyna_turi");
+    if (oyna_tarkibi(tur)) return ["Oyna", oyna_kalit(tur), "", t.birlik];  // yangi yozuv (2026-11-30)
+    return ["Oyna", tur, get(t, "qalinlik") || oyna_qalinligi(k), t.birlik];
+  }
   if (t.nomi === "K188 kley") return [t.bolim, "K188", "", t.birlik];
   return [t.bolim, t.nomi, "", t.birlik];
 }
@@ -51,7 +55,7 @@ export function hisobla_zakaz(zakaz, otxod_usuli = "chegara", sklad = null) {
     const seriya = SERIYA_RAMA.get(get(k, "rama")) || null;
     konstruksiyalar.push({ nom, L: req(k, "L"), H: req(k, "H"), soni, izoh: izoh.join("; "), seriya: seriya ? seriya.nomi : "" });
     for (const o of n.oynalar) {
-      oynalar.push({ nom, i, joy: o.joy, en: o.en, boy: o.boy, soni: o.soni, tur: get(o, "tur") || req(k.tanlov, "oyna_turi") });
+      oynalar.push({ nom, i, joy: o.joy, en: o.en, boy: o.boy, soni: o.soni, tur: oyna_kalit(get(o, "tur") || req(k.tanlov, "oyna_turi")) });
     }
     for (const t of h.qatorlar) {
       const kalit = _qator_kaliti(t, k, narxlar, sklad_rangi);

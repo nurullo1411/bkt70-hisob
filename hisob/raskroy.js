@@ -5,7 +5,7 @@ import { _birlashtir } from "./zakaz.js";
 
 export const HIVICH = 650;
 export const HIVICH_PROFIL = new Map(["LII", "L114", "7051", "7052", "7053", "7054", "7055", "7056", "7057", "7058", "0701", "0703", "0701-2", "0703-2", "0702-2",
-  "183", "181", "182", "105", "185", "198", "109"].map((p) => [p, 600]));
+  "183", "181", "182", "105", "104", "185", "198", "109"].map((p) => [p, 600]));
 
 export function hivich(profil) { tayyor(); return HIVICH_PROFIL.get(asl_profil(profil)) ?? HIVICH; }
 export const ARRA = 0.4;
@@ -15,21 +15,21 @@ export const AYLANTIRISH_BELGI = "◣";
 export const QIYA_AYIRMA = { 182: 5.95, 183: 4.25 };
 export const CHEGARASIZ = new Set(["A701", "7058"]);
 export const TOGRI_KESIM = new Set(["LII", "L114", "M702", "A701", "H702", "7053", "7058", "0701", "0703", "0701-2", "0703-2", "0702-2",
-  "182", "109", "181□", "185□", "198□", "G24", "G32", "G24-R", "G32-R", "105"]);
+  "182", "109", "181□", "185□", "198□", "G24", "G32", "G24-R", "G32-R", "105", "104"]);
 export const SKLAD_NOMI = {
   F702: "Kosa F702", F703: "Kosa F703", M702: "O'rta M702", V702: "Qanot V702",
   V707: "Balkon o'rta V707", V708: "Balkon qanot V708", A701: "Shtulp A701", LII: "Lambri II PVX", L114: "Lambri 114 alyumin", H702: "Lapsha lam",
 };
 export const TARTIB = ["F702", "F703", "V702", "V707", "V708", "M702", "A701", "H702", "LII", "L114", "G24", "G24-R", "G32", "G32-R",
   "7051", "7052", "7054", "7055", "7053", "7058", "7056", "7057", "0701", "0703", "0701-2", "0703-2", "0702-2",
-  "183", "181", "185", "198", "182", "181□", "185□", "198□", "109", "105"];
+  "183", "181", "185", "198", "182", "181□", "185□", "198□", "109", "105", "104"];
 const tartibi = (p) => (TARTIB.includes(p) ? TARTIB.indexOf(p) : 99);
 
 export const _b = (x) => pyRoundInt(pyFloat(x) * 100);
 export const _k = (x) => fmtF(x / 100, 2).replace(/0+$/, "").replace(/\.$/, "").replace(".", ",");
 
 export const SHTAPIK_ZAPAS = 0.4;
-const _shtapikmi = (p) => String(p).startsWith("G") || String(p) === "105";
+const _shtapikmi = (p) => String(p).startsWith("G") || String(p) === "105" || String(p) === "104";
 
 export function _zapas(d) {
   if (_shtapikmi(d.profil)) return { ...d, uzunlik: pyRound(d.uzunlik + SHTAPIK_ZAPAS, 2) };
@@ -245,7 +245,7 @@ export const OTXOD_CHEGARA = {
   7051: 70, 7052: 45, 7053: 65, 7056: 36, 7057: 36, "0701": 25, "0703": 25, "0701-2": 25, "0703-2": 25, "0702-2": 25,
   7054: 65, 7055: 65, 7058: 200,
   LII: 59, L114: 59,
-  183: 70, 181: 60, 182: 100, 105: 40, 185: 65, 198: 65,
+  183: 70, 181: 60, 182: 100, 105: 40, 104: 40, 185: 65, 198: 65,
   109: 280,
   "181□": 60, "185□": 65, "198□": 65,
 };
@@ -602,7 +602,7 @@ export const PROFIL_NOMI = {
   7054: "Balkon Urta", 7055: "Balkon Kanot", 7058: "Shtulp (Adaptor)",
   "0701": "Armatura Kosa-Qanot", "0703": "Armatura Urta",
   "0701-2": "Armatura Kosa-Qanot 2 mm", "0703-2": "Armatura Urta 2 mm", "0702-2": "Armatura Balkon Qanot 2 mm",
-  183: "Kosa", 181: "Qanot", 182: "Urta", 105: "Shtapik P", 185: "Balkon Urta", 198: "Balkon Qanot",
+  183: "Kosa", 181: "Qanot", 182: "Urta", 105: "Shtapik P", 104: "Shtapik O", 185: "Balkon Urta", 198: "Balkon Qanot",
   109: "Chift Quloq",
   "181□": "Qanot (impost, 90°)", "185□": "Balkon Urta (impost, 90°)", "198□": "Balkon Qanot (impost, 90°)",
 };
@@ -619,7 +619,7 @@ function tayyor() {
   };
   for (const s of PVX_MALUMOT.values()) {
     const metall = new Set(pyValues(get(s, "metall") || {}));
-    const shtapik = new Set(pyValues(req(s, "shtapik")));
+    const shtapik = new Set([...pyValues(req(s, "shtapik")), ...(get(s, "yakka") ? [req(get(s, "yakka"), "shtapik")] : [])]);
     const kisqa = get(s, "kisqa") || {};
     for (const [p, ch] of [[s.kosa, 70], [s.qanot, 45], [s.urta, 65], ...[...shtapik].map((x) => [x, 36]), ...[...metall].map((x) => [x, 25])]) {
       HIVICH_PROFIL.set(p, 600);

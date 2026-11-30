@@ -1,6 +1,6 @@
 // diller.py ning JS nusxasi (2026-11-29): dillerga roʻyxat va oyna roʻyxati. Qoidalar — diller.py da.
 import { PyDict, fmtF, get, has, nolmi, pyFloat, pyRound, pyS, pySum, req, sorted } from "./py.js";
-import { ALDOKS_PROFILLARI, ENGELBERG_PROFILLARI, PVX_PROFIL, TERMO_MALUMOT, TERMO_PROFIL, asl_profil, oyna_qalinligi } from "./hisob.js";
+import { ALDOKS_PROFILLARI, ENGELBERG_PROFILLARI, PVX_PROFIL, TERMO_MALUMOT, TERMO_PROFIL, asl_profil, oyna_kalit, oyna_qalinligi, oyna_tarkibi } from "./hisob.js";
 import { rang_guruhlari, sklad_rejasi } from "./raskroy.js";
 import { tannarx } from "./tannarx.js";
 
@@ -119,7 +119,7 @@ export const LAMBRI_NOM = { oq: "Lambri II (N)", grey: _LAMBRI_ALUX, alux: _LAMB
   "sh/d": "TRIO 6000 (Sheffal Dub-Oq) Lambri LAM LL (N)",
   "z/d": "TRIO 6000 (Zol Dub-Oq) Lambri LAM (N)", "d/m": "TRIO 6000 (Dub Mokko-Oq) Lambri LAM (N)" };
 
-export const ALD_NOM = { 183: "Kosa", 181: "Qanot", 182: "Urta", 105: "Shtapik P", 185: "Balkon Urta", 198: "Balkon Qanot", 109: "Chift Quloq" };
+export const ALD_NOM = { 183: "Kosa", 181: "Qanot", 182: "Urta", 105: "Shtapik P", 104: "Shtapik O", 185: "Balkon Urta", 198: "Balkon Qanot", 109: "Chift Quloq" };
 export const ALD_NEO_KOD = { 183: "F0022", 181: "V0022", 182: "M0022", 105: "G0001", 185: "V0008", 198: "V0007" };
 export const ALD_N_NOM = { 185: "Balkon Urta New", 198: "Balkon Qanot New", 109: "Chift Quloq New" };
 export const ALD_LAM_NOM = { 198: "Balkon Kanot", 109: "Chift (Uzkiy)" };
@@ -263,9 +263,11 @@ export function oyna_royxati(zakaz, narxlar = null) {
   const guruh = new PyDict();
   for (const o of t.oynalar) {
     const k = t.konstruksiyalar[o.i];
-    const qal = oyna_qalinligi(faol[o.i], umumiy);
+    const tur = oyna_kalit(get(o, "tur") || "");
+    const tar = oyna_tarkibi(tur);  // yangi yozuv (2026-11-30): qalinlik — tarkib jami
+    const qal = tar ? tar.jami.toNumber() : oyna_qalinligi(faol[o.i], umumiy);
     const en = oyna_yaxlit(o.en), boy = oyna_yaxlit(o.boy);
-    const kalit = [get(o, "tur") || "", qal, en, boy];
+    const kalit = [tur, qal, en, boy];
     const g = guruh.setdefault(kalit, { tur: kalit[0], qalinlik: qal, en, boy, soni: 0, konstruksiyalar: [] });
     g.soni += o.soni * k.soni;
     if (!g.konstruksiyalar.includes(k.nom)) g.konstruksiyalar.push(k.nom);

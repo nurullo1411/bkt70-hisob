@@ -2,7 +2,7 @@
 import { D, Df, Decimal, ROUND_HALF_UP, pySum, pyInt, pyTitle, req, get, has, pyItems, pyValues, truthy } from "./py.js";
 import {
   ALDOKS, ARMATURA_SAMOREZ, ENGELBERG, PVX_MALUMOT, TERMO_MALUMOT, REZINA_CHET, REZINA_QANOT, HisobXato, hisobla,
-  hivich_metr, narx_kaliti, narx_turkumi, oyna_qalinligi, profil_narxi,
+  hivich_metr, narx_kaliti, narx_turkumi, oyna_kalit, oyna_qalinligi, oyna_som, oyna_tarkibi, profil_narxi,
 } from "./hisob.js";
 
 const s = (x) => (x instanceof Decimal ? x.toString() : x == null ? "None" : String(x));
@@ -152,8 +152,8 @@ function _eng_aksessuar(sn, k, r, pvx = null) {
   }
   if (sn.gluxoy_oyna_soni) r.qosh("Aksessuar", "CT 203", sn.gluxoy_oyna_soni * 2, "dona");
   if (sn.tabaqa_oyna_soni)
-    r.qosh("Aksessuar", get(pvx, "takos") || `Takos Regulirovichniy (${s(get(k, "oyna_qalinligi", 24))}mm)`, sn.tabaqa_oyna_soni * 2, "dona");
-  const oyna = sn.gluxoy_oyna_soni + sn.tabaqa_oyna_soni;
+    r.qosh("Aksessuar", get(pvx, "takos") || `Takos Regulirovichniy (${s(get(sn, "oyna_turkum") || get(k, "oyna_qalinligi", 24))}mm)`, sn.tabaqa_oyna_soni * 2, "dona");
+  const oyna = sn.gluxoy_oyna_soni + sn.tabaqa_oyna_soni + get(sn, "yakka_oyna_soni", 0);
   if (oyna) r.qosh("Aksessuar", get(ENG_DRENAJ, get(get(k, "tanlov") || {}, "rang"), ENG_DRENAJ.Laminatsiya), oyna, "dona");
 }
 
@@ -663,7 +663,8 @@ function _ald_hisobot(sn, rang, r, tanlov = null, seriya = "Aldoks") {
   const qanot = [...(get(sn, "rom_qanotlari") || []), ...(get(sn, "eshik_qanotlari") || []), ...fort.map(([e, b]) => [e, b])];
   const perimetr = pySum(qanot.map(([e, b]) => D(2).mul(Df(e).add(Df(b)))), D(0)).div(100);
   const oyna = Df(sn.oyna_rezinasi).div(100);
-  r.qosh("Rezina", ALD_REZINA_YU, oyna, "m");
+  const yu = oyna.sub(Df(get(sn, "oyna_rezinasi_yu_yoq", 0)).div(100));  // 10 mm bir qavatli oynaga Ю yoʻq (2026-11-30)
+  if (!yu.isZero || !get(sn, "oyna_rezinasi_yu_yoq")) r.qosh("Rezina", ALD_REZINA_YU, yu, "m");  // eski natija: oynasiz ham 0 m qator
   r.qosh("Rezina", ALD_REZINA_QISHKI, oyna, "m");
   if (!perimetr.isZero) r.qosh("Rezina", ALD_REZINA_BOSMA, perimetr.mul(2), "m");
   const balkon = 4 * pySum(pyItems(sn.tabaqalar).filter(([p]) => t.balkon.includes(p)).map(([, v]) => v));
@@ -742,20 +743,28 @@ export function hisobot(k, narxlar) {
   }
   if (get(sn, "armatura_samorez")) r.qosh("Aksessuar", ARMATURA_SAMOREZ, sn.armatura_samorez, "dona");
 
-  const qalinlik = String(oyna_qalinligi(k));
+  const qalinlik = String(get(sn, "oyna_turkum") || oyna_qalinligi(k));
   let turlar = new Map();
   for (const o of n.oynalar) {
-    const t = get(o, "tur") || oyna_turi;
+    const t = get(o, "tur") || oyna_kalit(oyna_turi);
     turlar.set(t, (turlar.get(t) || D(0)).add(Df(o.en).mul(Df(o.boy)).mul(o.soni).div(10000)));
   }
-  if (turlar.size <= 1) turlar = new Map([[turlar.size ? [...turlar.keys()][0] : oyna_turi, Df(n.oyna_m2)]]);
+  if (turlar.size <= 1) turlar = new Map([[turlar.size ? [...turlar.keys()][0] : oyna_kalit(oyna_turi), Df(n.oyna_m2)]]);
   const stek = req(narxlar, "steklopaket_m2");
   for (const [t, m2] of turlar) {
+    if (oyna_tarkibi(t)) {  // yangi yozuv (2026-11-30): oynalar + paket xizmati, soʻm / m²
+      const som = oyna_som(narxlar, t);
+      if (som === null) n.ogohlantirishlar.push(`Oyna narxi yoʻq: ${t} — Oynalar boʻlimida kiriting`);
+      r.summa_bilan("Oyna", `Oyna ${t}`, m2, "m²", som === null ? null : m2.mul(D(som)).div(kurs), `Oyna ${t}`);
+      r.qatorlar.at(-1).oyna_turi = t;
+      continue;
+    }
     if (!has(stek, t)) n.ogohlantirishlar.push(`Oyna turi "${s(t)}" narxlar roʻyxatida yoʻq — boshqasini tanlang`);
     const m2_narx = get(get(stek, t, {}), qalinlik);
     r.summa_bilan("Oyna", `Steklopaket ${s(t)} ${qalinlik} mm`, m2, "m²", m2_narx === null || m2_narx === undefined ? null : m2.mul(D(m2_narx)),
       `Steklopaket ${s(t)} ${qalinlik} mm`);
     r.qatorlar.at(-1).oyna_turi = t;
+    if (get(sn, "oyna_turkum")) r.qatorlar.at(-1).qalinlik = parseInt(qalinlik, 10);
   }
   if (get(sn, "arka_metr")) {
     const egish = get(ARKA_EGISH_SERIYA, n.seriya ?? "Termo 70", ARKA_EGISH_PVX);
