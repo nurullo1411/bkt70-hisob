@@ -135,17 +135,28 @@ async function holatniOzgartir(id, yangi) {
   const z = arxivOl().find((x) => x.id === id) || (zakaz && zakaz.id === id ? zakaz : null);
   if (!z) return;
   if (yangi === "shartnoma" && !(shartnomaSumma(z).summa > 0)) { holat("Avval shartnoma summasini kiriting"); return; }
-  if (!bazaUlangan()) { zakazgaYoz(id, { holat: yangi }); return; }
+  const mz = muzlatHolatda(z, yangi);  // shartnoma narxi (foydalanuvchi, 2026-11-30) — holatdan oldin bazaga
+  if (!mz) { holat("Holat oʻzgarmadi: narx yuklanmagan — shartnoma narxini muzlatib boʻlmaydi"); return; }
+  if (!bazaUlangan()) { zakazgaYoz(id, { holat: yangi, ...mz }); if (zakaz && zakaz.id === id) hisobla(); return; }
+  const oldingi = { muzlatilgan: z.muzlatilgan ?? null };
   holat("Bazaga yozilmoqda…");
   try {
+    if (Object.keys(mz).length) zakazgaYoz(id, mz);
     zakazNavbatga(id);
     clearTimeout(zYuborTaymer);
     await zakazlarniYubor();
     if (zNavbat().includes(id)) throw new Error("zakaz bazaga yuborilmadi");
+    const yozilgan = arxivOl().find((x) => x.id === id) || {};  // ziddiyatda baza nusxasi qoʻyiladi — muzlatish yoʻqolishi mumkin
+    if ("muzlatilgan" in mz && JSON.stringify(yozilgan.muzlatilgan ?? null) !== JSON.stringify(mz.muzlatilgan))
+      throw new Error("zakaz bazada oʻzgargan ekan — yangilandi, qayta urinib koʻring");
     const r = await baza("holat_ozgar", { uid: id, yangi });
     zakazgaYoz(id, { holat: r.holat, baza_id: r.id, versiya: r.versiya });
     holat(r.id && yangi === "shartnoma" ? `Shartnoma ID: ${r.id}` : "Holat oʻzgardi");
   } catch (e) {
+    if (Object.keys(mz).length) {  // holat oʻzgarmadi — muzlatish ham oldingidek
+      const hozir = arxivOl().find((x) => x.id === id) || {};
+      if (JSON.stringify(hozir.muzlatilgan ?? null) === JSON.stringify(mz.muzlatilgan)) { zakazgaYoz(id, oldingi); zakazNavbatga(id); }
+    }
     holat("Holat oʻzgarmadi: " + (navigator.onLine === false ? "internet yoʻq" : e.message));
   }
 }

@@ -73,7 +73,13 @@ function _lambri_ogoh(zakaz, faol) {
   return ogoh;
 }
 
-export function tannarx(zakaz, narxlar = null, kurs = null, otxod_usuli = null, sklad = null, otxod_bolish = "metr") {
+// Muzlatilgan narx kaliti (2026-11-30): "bolim⇥artikul⇥izoh⇥birlik" (TAB); Profil otxod — Profil narxida (tannarx.py qotgan_kalit)
+export function qotgan_kalit(kalit) {
+  const [b, a, iz, bir] = kalit, s = (x) => (yoq(x) ? "" : pyS(x));
+  return [b === "Profil otxod" ? "Profil" : b, s(a), s(iz), s(bir)].join("\t");
+}
+
+export function tannarx(zakaz, narxlar = null, kurs = null, otxod_usuli = null, sklad = null, otxod_bolish = "metr", qotgan = null) {
   otxod_usuli = otxod_usuli || STANDART_USUL;
   const ogoh_usul = [];
   if (otxod_usuli.startsWith("sklad") && !(sklad && sklad.length)) {
@@ -91,9 +97,27 @@ export function tannarx(zakaz, narxlar = null, kurs = null, otxod_usuli = null, 
   const yol = otxod_bolish === "yolgiz" ? faol.map((k) => _yolgiz_otxod(get(zakaz, "umumiy", {}), k)) : null;
   const n = konstruksiyalar.length;
 
+  const qotgan_narx = {}, qotgan_yoq = [];
+  const narx_q = (kalit) => {
+    const k = qotgan_kalit(kalit);
+    if (qotgan !== null) {
+      const v = Object.prototype.hasOwnProperty.call(qotgan, k) ? qotgan[k] : null;
+      if (!yoq(v)) { qotgan_narx[k] = v; return v; }
+    }
+    const v = _narx(kalit, narxlar, kurs);
+    if (qotgan !== null) {
+      if (!yoq(v)) qotgan_narx[k] = pyRound(v, 6);
+      if (Object.keys(qotgan).length) {
+        const nom = `${pyS(kalit[1])} ${yoq(kalit[2]) ? "" : pyS(kalit[2])}`.trim();
+        if (!qotgan_yoq.includes(nom)) qotgan_yoq.push(nom);
+      }
+    }
+    return v;
+  };
+
   const materiallar = [], bir_dona = new Array(n).fill(0.0), narx_yoq = [];
   for (let [kalit, ustun] of miqdorlar.items()) {
-    const narx = _narx(kalit, narxlar, kurs);
+    const narx = narx_q(kalit);
     const jami = pySum(ustun.map((m, i) => m * konstruksiyalar[i].soni));
     if (yoq(narx)) narx_yoq.push(`${pyS(kalit[1])} ${pyS(kalit[2])}`.trim());
     else if (!(yol && kalit[0] === "Profil otxod")) ustun.forEach((m, i) => { bir_dona[i] += m * narx; });
@@ -113,7 +137,7 @@ export function tannarx(zakaz, narxlar = null, kurs = null, otxod_usuli = null, 
     const birlashma = new PyDict();
     for (const y of yol) for (const q of y.keys()) if (!bor.has(pyKalit(q))) birlashma.set(q, true);
     for (const kalit of sorted(birlashma.keys())) {
-      const narx = _narx(kalit, narxlar, kurs);
+      const narx = narx_q(kalit);
       const ustun = yol.map((y) => y.get(kalit, 0.0));
       if (!yoq(narx)) ustun.forEach((m, i) => { bir_dona[i] += m * narx; });
       materiallar.push({ bolim: kalit[0], artikul: kalit[1], izoh: kalit[2], birlik: kalit[3],
@@ -146,5 +170,6 @@ export function tannarx(zakaz, narxlar = null, kurs = null, otxod_usuli = null, 
     ogohlantirish: [...ogoh_usul, ..._lambri_ogoh(zakaz, faol), ...konstruksiyalar.filter((k) => k.izoh).map((k) => `${k.nom}: ${k.izoh}`),
       ...otxod.filter((o) => o.chegara_yoq).map((o) => `${o.profil}: otxod chegarasi yoʻq`),
       ...otxod.filter((o) => otxod_usuli.startsWith("sklad") && !o.sklad_rang).map((o) => `${o.profil}: rangi belgilanmagan konstruksiya, sklad ishlatilmadi`)],
+    ...(qotgan === null ? {} : { qotgan_narx, qotgan_yoq }),
   };
 }

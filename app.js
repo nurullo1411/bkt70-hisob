@@ -356,7 +356,10 @@ function bolimi(z) {
 const BOSH_BOLIMLAR = [["yangi", "Hisoblangan buyurtmalar", ["yangi"]], ["jarayonda", "Boshlangan ishlar", ["jarayonda"]],
   ["tugatilgan", "Tugallangan ishlar", ["tugatilgan", "qarzdor"]]];
 function arxivOl() { try { return JSON.parse(ol("zakazlar") || "[]"); } catch (e) { return []; } }
-function arxivYoz(a) { try { localStorage.setItem("zakazlar", JSON.stringify(a)); } catch (e) {} }
+function arxivYoz(a) {
+  try { localStorage.setItem("zakazlar", JSON.stringify(a)); }
+  catch (e) { xato("Telefon xotirasi toʻldi — zakazlar roʻyxati saqlanmadi. Eski zakazlarni bazaga yuboring yoki oʻchiring."); }
+}
 function belgila(z) {
   if (z.id) return;
   const raqam = Number(ol("zakaz_raqam") || 0) + 1;
@@ -456,9 +459,40 @@ function otxodUsuliniSaqla(usul, seriya = SERIYA) {
 // Konstruksiya narxi — yolgʻiz narx (chegara, skladsiz, 1 dona); jami — haqiqiy kesish, farqi otxod_tuzatma_usd (foydalanuvchi, 2026-11-15)
 function pyTannarx(z, faqatNarx) {
   // faqatNarx (konstruktor): konstruksiya narxi usulga bogʻliq emas — chegara, skladsiz, tezroq
-  const usul = faqatNarx ? "chegara" : otxodUsuli();
+  // muzlatilgan zakaz (shartnoma): narx, kurs va otxod usuli shartnomadagidek (konstruktor ham — umumiy shu zakazniki)
+  const mz = z.muzlatilgan || (zakaz && z.umumiy === zakaz.umumiy ? zakaz.muzlatilgan : null);
+  const usul = faqatNarx ? "chegara" : (mz && mz.otxod_usuli) || otxodUsuli();
   const sk = usul.startsWith("sklad") ? skladSaqlangan() : null;
-  return hsOl(() => HS.tannarx(jsKopi(z), null, Number($("kurs").value) || 12000, usul, sk ? jsKopi(sk.qatorlar) : null, "yolgiz"));
+  const kurs = mz && mz.kurs > 0 ? mz.kurs : Number($("kurs").value) || 12000;
+  return hsOl(() => HS.tannarx(jsKopi({ umumiy: z.umumiy, konstruksiyalar: z.konstruksiyalar }), null, kurs, usul, sk ? jsKopi(sk.qatorlar) : null, "yolgiz",
+    mz ? jsKopi(mz.narx || {}) : null));
+}
+// ---------- Shartnoma tuzilgan zakaz narxi muzlatiladi (foydalanuvchi, 2026-11-30; docs/hisobot-kassa.md) ----------
+// zakaz.muzlatilgan = {sana, kurs, otxod_usuli, narx: {"bolim⇥artikul⇥izoh⇥birlik": $}, taxminiy?} — bugungi narx va kurs bilan.
+// "Shartnoma tuzildi" ga (va keyingiga) oʻtganda yoziladi; "Hisoblangan" ga qaytsa — olib tashlanadi (bugungi narx).
+function muzlatYasa(z, taxminiy) {
+  if (!HS || !z || !(z.konstruksiyalar || []).length) return null;
+  const kurs = Number($("kurs").value) || 12000, usul = otxodUsuli();
+  const sk = usul.startsWith("sklad") ? skladSaqlangan() : null;
+  const d = hsOl(() => HS.tannarx(jsKopi({ umumiy: z.umumiy, konstruksiyalar: z.konstruksiyalar }), null, kurs, usul, sk ? jsKopi(sk.qatorlar) : null, "yolgiz", {}));
+  if (!d.ok) return null;
+  return { sana: new Date().toISOString().slice(0, 10), kurs, otxod_usuli: usul, narx: d.ok.qotgan_narx, ...(taxminiy ? { taxminiy: true } : {}) };
+}
+// Holat oʻzgarganda zakazga yoziladigan qism (holat bilan bitta versiyada bazaga ketadi)
+// null — muzlatib boʻlmadi (narx / dastur yuklanmagan): holat oʻzgartirilmaydi
+function muzlatHolatda(z, yangi) {
+  if (yangi === "hisoblangan") return z.muzlatilgan ? { muzlatilgan: null } : {};
+  if (z.muzlatilgan && !z.muzlatilgan.taxminiy) return {};
+  const m = muzlatYasa(z);
+  return m ? { muzlatilgan: m } : null;
+}
+function muzlatBelgi(n) {
+  const el = $("muzlat-belgi"), m = zakaz && zakaz.muzlatilgan;
+  el.hidden = !m;
+  if (!m) return;
+  const yoq = (n && n.qotgan_yoq) || [];
+  el.textContent = `🔒 Narx muzlatilgan: ${m.sana}, kurs ${son(m.kurs, 0)}` + (m.taxminiy ? " (shartnomadan keyin, ochilgan kundagi narx bilan)" : "") +
+    (yoq.length ? ` · shartnomadan keyin qoʻshilgan ${yoq.length} ta material bugungi narxda: ${yoq.slice(0, 5).join(", ")}${yoq.length > 5 ? " …" : ""}` : "");
 }
 
 // Tanlangan boʻlakdagi tabaqa(lar)ning kesish oʻlchami (konstruktor paneli; foydalanuvchi, 2026-11-14)
@@ -499,11 +533,18 @@ function hisobla() {
   $("zakaz-ish").hidden = false;
   sozlamaniChiz();
   natija = null;
+  // shartnomadan keyingi holatda, lekin muzlatilmagan (eski zakaz, boshqa qurilmada oʻtkazilgan): ochilgan kundagi narx bilan.
+  // Bir marta saqlanadi, bazaga navbat orqali (arxivga) ketadi; ziddiyatda baza nusxasi ustun.
+  if (zakaz.konstruksiyalar.length && holatOl(zakaz) !== "hisoblangan" && !zakaz.muzlatilgan) {
+    const m = muzlatYasa(zakaz, true);
+    if (m) { zakaz.muzlatilgan = m; saqla("oxirgi_zakaz", JSON.stringify(zakaz)); arxivga(JSON.stringify(zakaz)); }
+  }
   if (zakaz.konstruksiyalar.length) {
     const d = pyTannarx(zakaz);
     if (d.xato) xato(d.xato); else natija = d.ok;
   }
   $("natija").hidden = !natija;
+  muzlatBelgi(natija);
   if (natija) chiz();
   royxatniChiz();
   kesishEskirgan = true;
