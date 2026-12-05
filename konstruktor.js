@@ -1285,8 +1285,9 @@ const ASBOBLAR = {
   eshik: [
     ["esh1_chap", "1 tabaqa, petlya chapda", ik(ramaIk(6, 12) + '<path d="M8 5l8 7-8 7"/>')],
     ["esh1_ong", "1 tabaqa, petlya oʻngda", ik(ramaIk(6, 12) + '<path d="M16 5L8 12l8 7"/>')],
-    ["esh2_ong", "2 tabaqa, ruchka oʻngda", ik(ramaIk(3, 18) + '<line x1="12" y1="3" x2="12" y2="21"/><path d="M5 5l6 7-6 7M19 5l-6 7 6 7"/><circle cx="14" cy="12" r="1"/>')],
-    ["esh2_chap", "2 tabaqa, ruchka chapda", ik(ramaIk(3, 18) + '<line x1="12" y1="3" x2="12" y2="21"/><path d="M5 5l6 7-6 7M19 5l-6 7 6 7"/><circle cx="10" cy="12" r="1"/>')],
+    // ruchkali (aktiv) tabaqa strelkasi boshqa rangda (foydalanuvchi, 2026-12-05): chapda — chap, oʻngda — oʻng strelka
+    ["esh2_ong", "2 tabaqa, ruchka oʻngda", ik(ramaIk(3, 18) + '<line x1="12" y1="3" x2="12" y2="21"/><path d="M5 5l6 7-6 7"/><path d="M19 5l-6 7 6 7" class="akt"/><circle cx="14" cy="12" r="1"/>')],
+    ["esh2_chap", "2 tabaqa, ruchka chapda", ik(ramaIk(3, 18) + '<line x1="12" y1="3" x2="12" y2="21"/><path d="M5 5l6 7-6 7" class="akt"/><path d="M19 5l-6 7 6 7"/><circle cx="10" cy="12" r="1"/>')],
     ["gluxoy", "Gluxoy", ik(ramaIk())],
   ],
   shakl: [

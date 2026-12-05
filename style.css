@@ -1629,3 +1629,6 @@ body.d2.qora .korish-izoh { color: #9aa4b2; }
 
 /* ↶ ↷ va boʻlim tugmalari: tez ketma-ket bosish "ikki marta bosib kattalashtirish" deb olinmasin (2026-12-05) */
 #k-bolimlar, #k-bolimlar button, .k-tepa button { touch-action: manipulation; }
+
+/* 2 tabaqali eshik asbobi: ruchkali tabaqa strelkasi toʻq sariq (2026-12-05) */
+.ik .akt { stroke: var(--tanl, #e65100); stroke-width: 2.4; stroke-linecap: round; }
