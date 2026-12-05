@@ -166,9 +166,16 @@ function tkHtml(id) {
       <select data-tk="tur" data-tk-id="${id}" data-i="${i}">${tn.map((x) => opt(x, o.tur)).join("")}</select>
       <select data-tk="mm" data-tk-id="${id}" data-i="${i}">${mmlar.map((m) => opt(m, o.mm, m + " mm")).join("")}</select></div>`;
   });
-  q += `<div class="tk-jami${xato ? " xato" : ""}">${esc(tkKalit(h))} · <b>${mmMatn(tkJami(h))} mm</b>${xato ? `<br>${esc(xato)}` : ""}</div>
-    <button class="tugma asosiy" data-tk="qolla" data-tk-id="${id}"${xato ? " disabled" : ""}>Qoʻllash</button>`;
+  // "Qoʻllash" tugmasi yoʻq (foydalanuvchi, 2026-12-06: "tanlash kifoya") — har tanlov darhol qoʻllanadi (tkAvto)
+  q += `<div class="tk-jami${xato ? " xato" : ""}">${esc(tkKalit(h))} · <b>${mmMatn(tkJami(h))} mm</b>${xato ? `<br>${esc(xato)}` : ""}</div>`;
   return `<div class="tk" id="tk-${id}">${q}</div>`;
+}
+function tkAvto(id) {
+  const s = tkHolat[id];
+  if (!s || tkXato(s.h)) { tkQayta(id); return; }
+  const kalit = tkKalit(s.h);
+  s.asl = null;  // keyingi chizishda yozuvdan qayta oʻqiladi
+  s.qolla(kalit, oynaTurkum(s.rama, s.h.oy.length), true);
 }
 function tkQayta(id) { const el = document.getElementById("tk-" + id); if (el) el.outerHTML = tkHtml(id); }
 document.addEventListener("click", (e) => {
@@ -176,12 +183,7 @@ document.addEventListener("click", (e) => {
   if (!el || !tkHolat[el.dataset.tkId]) return;
   const id = el.dataset.tkId, s = tkHolat[id];
   e.stopPropagation();
-  if (el.dataset.tk === "qavat") { tkHolat._rama = s.rama; s.h = tkQavat(s.h, +el.dataset.v); tkQayta(id); }
-  else if (el.dataset.tk === "qolla" && !tkXato(s.h)) {
-    const kalit = tkKalit(s.h);
-    s.asl = null;  // keyingi ochilishda yozuvdan qayta oʻqiladi
-    s.qolla(kalit, oynaTurkum(s.rama, s.h.oy.length));
-  }
+  if (el.dataset.tk === "qavat") { tkHolat._rama = s.rama; s.h = tkQavat(s.h, +el.dataset.v); tkAvto(id); }
 }, true);
 document.addEventListener("change", (e) => {
   const el = e.target.closest("select[data-tk]");
@@ -191,7 +193,7 @@ document.addEventListener("change", (e) => {
   if (el.dataset.tk === "tur") { h.oy[i].tur = el.value; tkTuzat(h); }
   else if (el.dataset.tk === "mm") h.oy[i].mm = el.value;
   else if (el.dataset.tk === "bt") h.bt[i] = el.value;
-  tkQayta(id);
+  tkAvto(id);
 }, true);
 // Konstruksiya turkumi (boʻlak cheklovi): yangi yozuvda — qavatidan, eskisida — oyna_qalinligi
 function konsTurkum(k) {
@@ -1223,9 +1225,13 @@ function chizmaSVG(k, opts = {}) {
       let xx = L + qadam * (++ongQator);
       s += olchamChizigi(xx, pt.y, xx, pt.y + pt.tepa, pt.tepa, false, `${pt.p}|tepa`, L + qadam * 0.2) +
         olchamChizigi(xx, pt.y + pt.tepa, xx, pt.ys, pt.c, pt.parallel, `${pt.p}|yoy`);
-      for (const [kal, yv] of [["chap_boy", pt.yl], ["ong_boy", pt.yr]]) {
+      // yon yotiq impostlar (foydalanuvchi, 2026-12-06: "impost teng siljimasin"): teng boʻlsa bitta oʻlcham — ikkalasi birga;
+      // pastki yon boʻlak bosib belgilangan boʻlsa — ikkala oʻlcham, belgilangani ajratilgan
+      const tomon = portalTomon(pt.p, opts.ustunAjrat);
+      const birga = pt.yl != null && pt.yl === pt.yr && !tomon;
+      for (const [kal, yv] of birga ? [["chap_boy", pt.yl]] : [["chap_boy", pt.yl], ["ong_boy", pt.yr]]) {
         xx = L + qadam * (++ongQator);
-        s += olchamChizigi(xx, pt.y, xx, yv ?? pt.y + pt.h, (yv ?? pt.y + pt.h) - pt.y, yv == null, `${pt.p}|${kal}`);
+        s += olchamChizigi(xx, pt.y, xx, yv ?? pt.y + pt.h, (yv ?? pt.y + pt.h) - pt.y, yv == null, `${pt.p}|${kal}`, undefined, tomon === kal ? " tanl-ol" : "");
       }
     }
     if (ark) {
@@ -1735,6 +1741,13 @@ async function olchamniOzgartirIchki(kalit) {
   yangila();
 }
 
+// portal pastki yon boʻlagi bosib belgilangan boʻlsa — "chap_boy" / "ong_boy", aks holda null
+function portalTomon(p, tanl) {
+  if (tanl == null) return null;
+  const t = String(tanl);
+  for (const [i, kal] of [[2, "chap_boy"], [3, "ong_boy"]]) { const y = bolaYoli(p, i); if (t === y || t.startsWith(y + ".")) return kal; }
+  return null;
+}
 async function portalOlchami(p, b, i) {
   const nomlar = {
     chap: "Chap ustun eni, sm (Teng — uchga teng)", ong: "Oʻng ustun eni, sm (Teng — chapga teng)", tepa: "Tepadan arka choʻqqisigacha, sm",
@@ -1744,19 +1757,25 @@ async function portalOlchami(p, b, i) {
   const kal = i === "yoy" ? "chuqurlik" : i;
   const pt = geometriya(tahrir).portallar.find((x) => x.p === p);
   const avtoQiymat = i === "yoy" ? pt.c : i === "chap" ? pt.xa - pt.x : i === "ong" ? pt.x + pt.w - pt.xb : null;
-  const j = await soraSon(nomlar[i], b[kal] ?? avtoQiymat, true);
+  const ikkala = (i === "chap_boy" || i === "ong_boy") && b.chap_boy != null && b.chap_boy === b.ong_boy
+    && !portalTomon(p, qoldaTanlangan === tanlangan ? tanlangan : null);
+  const j = await soraSon(ikkala ? "Yon yotiq impostlar (chap va oʻng birga), tepadan, sm (Teng — impost yoʻq)" : nomlar[i], b[kal] ?? avtoQiymat, true);
   if (!j) return;
   if (j.bosh && i === "tepa") { xabar("Tepadan arkagacha oʻlcham kerak"); return; }
   const eski = nusxa(b);
   saqlaTarix();
-  if (j.bosh) {
-    b[kal] = null;
-    if (i === "chap_boy") b.bolaklar[2] = null;
-    if (i === "ong_boy") b.bolaklar[3] = null;
-  } else {
-    b[kal] = j.son;
-    if (i === "chap_boy" && !b.bolaklar[2]) b.bolaklar[2] = { tur: "gluxoy" };
-    if (i === "ong_boy" && !b.bolaklar[3]) b.bolaklar[3] = { tur: "gluxoy" };
+  // yon impostlar teng boʻlsa va yon boʻlak belgilanmagan boʻlsa — ikkalasi birga oʻzgaradi
+  const yonlar = ikkala ? ["chap_boy", "ong_boy"] : [kal];
+  for (const k of yonlar) {
+    if (j.bosh) {
+      b[k] = null;
+      if (k === "chap_boy") b.bolaklar[2] = null;
+      if (k === "ong_boy") b.bolaklar[3] = null;
+    } else {
+      b[k] = j.son;
+      if (k === "chap_boy" && !b.bolaklar[2]) b.bolaklar[2] = { tur: "gluxoy" };
+      if (k === "ong_boy" && !b.bolaklar[3]) b.bolaklar[3] = { tur: "gluxoy" };
+    }
   }
   // chegaralar (hisob.py bilan bir xil): oʻrta tor emas, arka sigʻadi, yon impost arka boshlanishidan pastda
   const [ec, eo] = portalEnlar(b, pt.w);
@@ -1969,7 +1988,6 @@ function oynaTugmalari(b, attr) {
       if (!bb) return;
       saqlaTarix();
       bb.oyna_turi = kalit;
-      $("oyna-qalqib").hidden = true;
       yangila();
     });
 }
@@ -2709,12 +2727,15 @@ function szKorinish(bitta) {
 }
 function sozlamaYop() { $("sozlama-oyna").hidden = true; szFokus = null; }
 // ⚙ oyna tarkibi qoʻllandi: tur va turkum (oyna_qalinligi) birga yoziladi, mos kelmaydigan boʻlak oynalari tozalanadi
-function szOynaQolla(kalit, turkum) {
+function szOynaQolla(kalit, turkum, avto) {
   saqlaTarix();
   ornat("t", "oyna_turi", kalit);
   ornat("s", "oyna_qalinligi", turkum);
   zakazBolakOynaTuzat();
-  if (szFokus != null && szBitta) sozlamaYop(); else sozlamaOynasi();
+  // darhol qoʻllashda oyna yopilmaydi (keyingi qatlamni ham tanlash mumkin), surilgan joyi saqlanadi
+  const quti = $("sozlama-oyna").querySelector(".oyna-quti"), st = quti ? quti.scrollTop : 0;
+  if (szFokus != null && szBitta && !avto) sozlamaYop(); else sozlamaOynasi();
+  if (quti) quti.scrollTop = st;
   yangila();
 }
 function zakazBolakOynaTuzat() {
@@ -2746,7 +2767,7 @@ function sozlamaHtml() {
     ${aldmi(j.rama) ? `<div class="xira">Aldoks: rom, fortochka, eshik, arka, portal, lambri (PVX); oyna 20 mm.</div>` : ""}
 
     <div class="sz-bolim">Oyna</div>
-    <div class="sz-tarkib">${yangiOyna(j.oyna) ? "" : `<p class="xira">Hozir: ${esc(j.oyna || "—")} · ${j.qal} mm (eski yozuv, narxi Sheets dan). Yangisini tanlab “Qoʻllash” bosing.</p>`}${tkBoshla("sz", j.oyna, j.rama, seriyaQavatlar(j.rama), szOynaQolla)}</div>
+    <div class="sz-tarkib">${yangiOyna(j.oyna) ? "" : `<p class="xira">Hozir: ${esc(j.oyna || "—")} · ${j.qal} mm (eski yozuv, narxi Sheets dan). Yangisini tanlang — darhol qoʻllanadi.</p>`}${tkBoshla("sz", j.oyna, j.rama, seriyaQavatlar(j.rama), szOynaQolla)}</div>
 
     ${pvxmi(j.rama) || aldmi(j.rama) || yangiTermo(j.rama) ? "" : `<div class="sz-bolim">Rama profili</div>
     <div class="sz-ramalar">${(pvxmi(j.rama) ? PVX_RAMALAR : RAMALAR).map(([v, y, iz]) => `<button data-sz="s:rama" data-v="${esc(JSON.stringify(v))}" class="sz-rama${faol(j.rama === v)}"><svg viewBox="0 0 40 40" class="ik"><path d="M6 34V6h28" fill="none" stroke="currentColor" stroke-width="${v === "F703" ? 6 : 3.5}"/></svg><b>${y}</b><span>${iz}</span></button>`).join("")}</div>`}
