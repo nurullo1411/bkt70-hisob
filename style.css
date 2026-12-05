@@ -1617,3 +1617,12 @@ body.d2.qora .korish-izoh { color: #9aa4b2; }
 .oy-jadval.tahrir input { width: 74px; text-align: right; }
 .oy-qosh { display: flex; gap: 8px; margin: 6px 0; }
 .oy-qosh input { flex: 1; min-width: 0; }
+
+/* Konstruktor boʻlimlar qatori telefonda (foydalanuvchi, 2026-12-05: ↷ ekrandan chiqib qolardi): hamma tugma, ↶ ↷ ham,
+   bitta qatorga sigʻadi — teng siqiladi (eni ≥ 34 px, boʻyi 48 px), surish shart emas */
+@media not all and (min-width: 900px) and (orientation: landscape) {
+  #k-bolimlar { overflow-x: hidden; }
+  #k-bolimlar button { flex: 1 1 0; width: auto; min-width: 34px; max-width: 56px; padding: 4px 2px; }
+  #k-bolimlar .bosh { flex: 0 1 8px; }
+  #k-bolimlar button[data-tarix] { font-size: 22px; }
+}
