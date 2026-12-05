@@ -2187,7 +2187,7 @@ function fasonQolla(i) {
   });
   fasonOyna().hidden = true;
   yangila();
-  xabar(`Fason: ${f.nom}. Impostni surib yoki raqamga bosib oʻzgartiring, ↶ — qaytarish.`);
+  xabar(`Fason: ${f.nom}. Oʻlchamni raqamga bosib oʻzgartiring, ↶ — qaytarish.`);
 }
 
 function ikkiBolak(olchamlar, s, i, d) {
@@ -2198,8 +2198,11 @@ function ikkiBolak(olchamlar, s, i, d) {
   olchamlar[i + 1] = boshqaBosh ? Math.round((jami - a) * 100) / 100 : null;
   return [a, jami - a];
 }
+// Oʻchirildi (foydalanuvchi, 2026-12-05: "qoʻyilgan impostni qoʻlda surish imkoni boʻlmasin") — impost joyi faqat
+// oʻlcham kiritib oʻzgaradi; impostga bosib tanlash va 🗑 bilan olish qoladi. Qaytarish uchun true.
+const IMPOST_SURISH = false;
 $("k-chizma").addEventListener("pointerdown", (e) => {
-  if (asbob || e.button > 0) return;
+  if (!IMPOST_SURISH || asbob || e.button > 0) return;
   const el = e.target.closest("[data-imp]") || e.target.closest("[data-iimp]");
   if (!el) return;
   const nuqta0 = svgNuqta(e);
