@@ -1134,9 +1134,12 @@ function chizmaSVG(k, opts = {}) {
     q += chiziq(x1, y1, x2, y2, "ol") + chiziq(x1 - uz, y1 + uz, x1 + uz, y1 - uz, "ol qiya") + chiziq(x2 - uz, y2 + uz, x2 + uz, y2 - uz, "ol qiya");
     const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
     const yozuv = (avto ? "≈" : "") + String(yx(qiymat)).replace(".", ",");
-    const pw = shrift * (0.7 + 0.56 * yozuv.length), ph = shrift * 1.3;
+    // yozuv oʻlcham chizigʻiga sigʻmasa — kichrayadi, qoʻshnisiga tegmaydi (foydalanuvchi, 2026-12-05: "≈127," kesilib qolardi)
+    const uzun = Math.hypot(x2 - x1, y2 - y1), pw0 = shrift * (0.7 + 0.56 * yozuv.length);
+    const kk = Math.max(0.45, Math.min(1, (uzun * 0.94) / pw0));
+    const pw = pw0 * kk, ph = shrift * 1.3 * kk;
     const pill = rect(mx - pw / 2, my - ph / 2, pw, ph, "ol-fon" + (kalit ? " bosiladi" : ""), `rx="${f(ph / 2)}"`) +
-      matn(mx, my, yozuv, 0.9, "yoz olch" + (avto ? " avto" : ""));
+      matn(mx, my, yozuv, 0.9 * kk, "yoz olch" + (avto ? " avto" : ""));
     q += yot ? pill : `<g transform="rotate(-90 ${f(mx)} ${f(my)})">${pill}</g>`;
     if (kalit) {
       q += yot ? rect(x1, my - qadam * 0.45, x2 - x1, qadam * 0.9, "olbos", `data-ol="${kalit}"`)
@@ -1152,10 +1155,21 @@ function chizmaSVG(k, opts = {}) {
       let q = b.x;
       b.s.forEach((o, i) => { s += olchamChizigi(q, yy, q + o, yy, o, b.olchamlar[i] == null, `${b.p}|${i}`, H + qadam * 0.2); q += o + (b.oraliq || 0); });
     }
+    // Bir xil yotiq boʻlinishlar (ustunlarda bir xil balandlikda, bir xil oʻlcham) — bitta oʻlcham qatori
+    // (foydalanuvchi, 2026-12-05: 8 ustunli vitrajda oʻngda "≈109 / 250" 8 marta yonma-yon chiqardi).
+    // Bosilsa — hammasiga bitta qiymat (kalitlar ";" bilan).
+    const yGuruh = new Map();
     for (const b of yotiq) {
+      const kal = b.egilgan != null ? "e" + b.p
+        : [yx(b.y), b.oraliq || 0, b.s.map(yx).join("/"), b.olchamlar.map((x) => (x == null ? "n" : "q")).join("")].join("|");
+      if (!yGuruh.has(kal)) yGuruh.set(kal, []);
+      yGuruh.get(kal).push(b);
+    }
+    for (const gr of yGuruh.values()) {
+      const b = gr[0];
       const xx = L + qadam * (++ongQator);
       let q = b.y;
-      b.s.forEach((o, i) => { s += olchamChizigi(xx, q, xx, q + o, o, b.olchamlar[i] == null, `${b.p}|${i}`, L + qadam * 0.2); q += o + (b.oraliq || 0); });
+      b.s.forEach((o, i) => { s += olchamChizigi(xx, q, xx, q + o, o, b.olchamlar[i] == null, gr.map((x) => `${x.p}|${i}`).join(";"), L + qadam * 0.2); q += o + (b.oraliq || 0); });
       if (b.egilgan != null) {
         // yoy impost chuqurligi: choʻqqidan uchlarigacha (≈ — arkaga parallel)
         const x2 = L + qadam * (++ongQator);
@@ -1586,6 +1600,20 @@ async function olchamniOzgartirIchki(kalit) {
     if (aylana && kalit === "L") { tahrir.H = yaxlit(j.son / 2); tahrir.arka = { balandlik: tahrir.H }; }
     if (tahrir.arka && kalit === "H" && Number(tahrir.arka.balandlik) > j.son) tahrir.arka = { balandlik: yaxlit(j.son) };
     if (tahrir.arka && Number(tahrir.arka.balandlik) > Number(tahrir.L) / 2) tahrir.arka = { balandlik: yaxlit(Number(tahrir.L) / 2) };
+  } else if (kalit.includes(";")) {
+    // birlashtirilgan oʻlcham qatori: bir xil ustunlarning hammasiga bitta qiymat
+    const kl = kalit.split(";").map((k) => k.split("|")), [p0, i0] = kl[0];
+    const j = await soraSon(`Boʻlak boʻyi, sm (chetdan impost oʻrtasigacha) — ${kl.length} ta ustunga`, tugun(tahrir.bolak, p0).olchamlar[+i0], true);
+    if (!j) return;
+    saqlaTarix();
+    for (const [p, i] of kl) {
+      const b = tugun(tahrir.bolak, p);
+      if (j.bosh) b.olchamlar[+i] = null;
+      else {
+        b.olchamlar[+i] = j.son;
+        if (b.olchamlar.every((x) => x != null)) b.olchamlar[+i === b.olchamlar.length - 1 ? 0 : b.olchamlar.length - 1] = null;
+      }
+    }
   } else {
     const [p, i] = kalit.split("|");
     const b = tugun(tahrir.bolak, p);
@@ -1729,6 +1757,7 @@ function konstruktorniOch(i) {
   asbob = null;
   faqatShu = true;  // standart "Faqat shu konstruksiyaga" (foydalanuvchi, 2026-11-28); butun zakazga — ⚙ da
   orqaga = []; oldinga = [];
+  kZoom = 1;
   $("asosiy").hidden = true;
   $("konstruktor").hidden = false;
   history.pushState({ ekran: "konstruktor" }, "");
@@ -1753,6 +1782,7 @@ function konstruktorniYop(saqlansin, tarixdan) {
   try { localStorage.removeItem("qoralama"); } catch (e) {}
   sozlamaYop();
   $("konstruktor").hidden = true;
+  viewportQoy(false);
   qalam = false; qalamTugma().hidden = true;
   { const fo = document.getElementById("fason-oyna"); if (fo) fo.hidden = true; }
   $("asosiy").hidden = false;
@@ -1778,6 +1808,7 @@ function qoralamaniTikla() {
   tahrir = q.tahrir;
   faqatShu = true;
   orqaga = q.orqaga || []; oldinga = [];
+  kZoom = 1;
   tanlangan = geometriya(tahrir).barglar[0].p;
   asbob = null;
   ekran("zakaz");
@@ -1800,6 +1831,7 @@ function yangila() {
   panelniChiz();
   oldindanHisobla();
   kSigdir();
+  kZoomQolla(); lupaTugma(); viewportQoy(true);
 }
 
 // Planshet (keng yotiq ekran; foydalanuvchi, 2026-11-28): sahifa surilmaydi — oʻng ustun (narx, tanlov jadvali,
@@ -1816,6 +1848,67 @@ function kSigdir() {
   }
 }
 addEventListener("resize", () => { if (tahrir) kSigdir(); });
+
+// Kattalashtirish (foydalanuvchi, 2026-12-05): butun sahifa kattalashsa asbobni sudrab qoʻyish ishlamay qolardi.
+// Konstruktorda sahifa kattalashmaydi — faqat chizmaning oʻzi ikki barmoq bilan (ichida bir barmoq bilan suriladi).
+// 🔍 tugmasi — eski usul: butun sahifani kattalashtirish (baʼzan kerak), tanlov eslab qolinadi.
+let kZoom = 1;
+const VIEWPORT_ASL = "width=device-width, initial-scale=1, viewport-fit=cover";
+const sahifaZoom = () => ol("sahifa_zoom") === "1";
+function viewportQoy(konstruktorda) {
+  const m = document.querySelector('meta[name="viewport"]');
+  if (!m) return;
+  const v = konstruktorda && !sahifaZoom() ? VIEWPORT_ASL + ", maximum-scale=1, user-scalable=no" : VIEWPORT_ASL;
+  if (m.getAttribute("content") !== v) m.setAttribute("content", v);
+}
+function lupaTugma() {
+  let b = document.getElementById("k-lupa");
+  if (!b) {
+    b = document.createElement("button");
+    b.id = "k-lupa"; b.className = "dumaloq"; b.textContent = "🔍";
+    $("k-sozlama").before(b);
+    b.addEventListener("click", () => {
+      saqla("sahifa_zoom", sahifaZoom() ? "0" : "1");
+      kZoom = 1; kZoomQolla(); viewportQoy(true); lupaTugma();
+      xabar(sahifaZoom() ? "🔍 Butun sahifani kattalashtirish yoqildi (sudrab qoʻyishda xalaqit qilishi mumkin)"
+        : "🔍 Oʻchirildi: faqat chizma kattalashadi (ikki barmoq bilan)");
+    });
+  }
+  const yon = sahifaZoom();
+  b.classList.toggle("faol", yon);
+  b.setAttribute("aria-label", yon ? "Sahifani kattalashtirish yoqilgan" : "Sahifani kattalashtirish");
+  b.title = yon ? "Butun sahifa kattalashadi — bosib oʻchiring" : "Butun sahifani kattalashtirishni yoqish";
+  $("k-chizma").classList.toggle("sahifa-zoom", yon);
+  return b;
+}
+function kZoomQolla() {
+  const kc = $("k-chizma"), svg = kc.querySelector(".chizma");
+  kc.classList.toggle("zoomli", kZoom > 1.01);
+  if (svg) svg.style.width = kZoom > 1.01 ? kZoom * 100 + "%" : "";
+}
+{
+  const kc = $("k-chizma");
+  let d0 = 0, z0 = 1, nuqta = null;
+  const masofa = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  kc.addEventListener("touchstart", (e) => {
+    if (!tahrir || sahifaZoom() || e.touches.length !== 2) return;
+    e.preventDefault();
+    const r = kc.getBoundingClientRect(), cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    d0 = masofa(e.touches); z0 = kZoom;
+    // barmoqlar orasidagi nuqta (ekranda va chizmada) — kattalashganda joyida qoladi
+    nuqta = { ex: cx - r.left, ey: cy - r.top, fx: (kc.scrollLeft + cx - r.left) / kc.scrollWidth, fy: (kc.scrollTop + cy - r.top) / kc.scrollHeight };
+  }, { passive: false });
+  kc.addEventListener("touchmove", (e) => {
+    if (!d0 || e.touches.length !== 2) return;
+    e.preventDefault();
+    kZoom = Math.min(5, Math.max(1, z0 * masofa(e.touches) / d0));
+    kZoomQolla();
+    kc.scrollLeft = nuqta.fx * kc.scrollWidth - nuqta.ex;
+    kc.scrollTop = nuqta.fy * kc.scrollHeight - nuqta.ey;
+  }, { passive: false });
+  kc.addEventListener("touchend", (e) => { if (e.touches.length < 2) d0 = 0; });
+  kc.addEventListener("touchcancel", () => { d0 = 0; });
+}
 
 const tugmalar = (amal, qiymat, variantlar) => `<div class="seg">${variantlar.map(([v, y]) => `<button data-amal="${amal}" data-v="${esc(JSON.stringify(v))}" class="${JSON.stringify(v) === JSON.stringify(qiymat) ? "faol" : ""}">${esc(y)}</button>`).join("")}</div>`;
 
@@ -2141,6 +2234,7 @@ $("k-chizma").addEventListener("pointerdown", (e) => {
     const r = qoll(v ? n.x - nuqta0.x : n.y - nuqta0.y);
     if (r) xabar(`${v ? "Chap" : "Tepa"} ${yx(r[0])} sm · ${v ? "oʻng" : "past"} ${yx(r[1])} sm`);
     $("k-chizma").innerHTML = chizmaSVG(tahrir, { tanlangan: null, tanlanganImpost });  // surishda taxtachasiz
+    kZoomQolla();
   };
   const tugat = () => {
     document.removeEventListener("pointermove", sur); document.removeEventListener("pointerup", tugat); document.removeEventListener("pointercancel", tugat);
@@ -2993,4 +3087,5 @@ function surishniTugat(qollansin) {
   }
 }
 document.addEventListener("pointerup", () => surishniTugat(true));
-document.addEventListener("pointercancel", () => surishniTugat(false));
+// sahifa kattalashtirilgan boʻlsa brauzer qoʻyib yuborishni "bekor" deb yuborishi mumkin — oxirgi yashil boʻlakka qoʻyiladi
+document.addEventListener("pointercancel", () => surishniTugat(sahifaZoom()));

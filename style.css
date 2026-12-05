@@ -134,6 +134,11 @@ select { width: 100%; font: inherit; color: var(--matn); background: var(--fon);
 .maslahat { margin: 4px 0 6px; font-size: 13px; min-height: 18px; }
 #k-chizma { background: var(--karta); border: 1px solid var(--chiziq); border-radius: 12px; padding: 6px; }
 #k-chizma .chizma { max-height: 62vh; }
+/* chizmaning oʻz kattalashtirishi (2026-12-05): ichida suriladi; 🔍 yoqilsa — butun sahifa (eski usul) */
+#k-chizma.sahifa-zoom { touch-action: pan-x pan-y pinch-zoom; }
+#k-chizma.zoomli { overflow: auto; max-height: 64vh; overscroll-behavior: contain; }
+#k-chizma.zoomli .chizma { max-height: none !important; height: auto; }
+#k-lupa.faol { background: var(--tanl, #e65100); color: #fff; }
 .chizma .ol { stroke: var(--olcham); stroke-width: .3; }
 .chizma .ol.qiya { stroke-width: .55; stroke-linecap: round; }
 .chizma .ol-uzat { stroke: var(--olcham); stroke-opacity: .35; stroke-width: .2; }
@@ -209,7 +214,7 @@ select { width: 100%; font: inherit; color: var(--matn); background: var(--fon);
 
 /* Pastga tortib yangilash (pull-to-refresh) oʻchirilgan: chizish paytida sahifa yangilanmasin */
 html, body { overscroll-behavior-y: contain; }
-#k-chizma { touch-action: pan-x pan-y pinch-zoom; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+#k-chizma { touch-action: pan-x pan-y; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 #oq-tugmalar { margin: 8px 0 4px; }
 
 /* Surib chizish */
