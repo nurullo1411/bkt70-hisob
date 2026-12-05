@@ -766,10 +766,14 @@ function chizmaSVG(k, opts = {}) {
   const yuza = (x, y, w, h, d, cls, qosh = "", tY = null, pY = null, dB = d) => `<path d="${shakl(x, y, w, h, d, tY, pY, dB)}" class="${cls}" ${qosh}/>`;
 
   // Portal U oynasi: tashqi chetdan, impost oʻqlaridan va arka oʻqidan d ichkarida
-  function uYol(o, d) {
+  // q — ramaga tegadigan tomonlarda qoʻshimcha ichkariga (oyna uchun t/2: oddiy gluxoydagidek ramadan t, impostdan t/2;
+  // foydalanuvchi, 2026-12-05: "rama qalinligi ikki xil" — U oyna ramaga impostdagidek t/2 da yopishardi)
+  function uYol(o, d, q = 0) {
     const { xa, xb, yo, ys, yarim, cx, tY, eL = 0, eR = 0, eT = 0, eBL = 0, eBR = 0 } = o.u;
-    const x = o.u.ux + eL, w = o.u.uw - eL - eR, ul = o.u.ul - eBL, ur = o.u.ur - eBR;
-    const y = o.y + eT, n = 40;
+    const ra = o.rama || g.ramalar[0], rY = ra.y || 0, rH = rY + (ra.h ?? H), yq = (a, b) => q && Math.abs(a - b) < 0.01;
+    const kL = yq(o.u.ux, ra.x) ? q : 0, kR = yq(o.u.ux + o.u.uw, ra.x + ra.w) ? q : 0, kT = !tY && yq(o.y, rY) ? q : 0;
+    const x = o.u.ux + eL + kL, w = o.u.uw - eL - eR - kL - kR, ul = o.u.ul - eBL - (yq(o.u.ul, rH) ? q : 0), ur = o.u.ur - eBR - (yq(o.u.ur, rH) ? q : 0);
+    const y = o.y + eT + kT, n = 40;
     // arka boʻylab (2026-12-05): ustun chetigacha (xa − d / xb + d), uchida zich — oldin xa da toʻxtab, qiya chiziq bilan tushardi
     // yoyB — oxiri ustunda (x2 da zich), yoyBT — boshi ustunda (x1 da zich)
     const m = 64, yN = (xx) => `L${f(xx)} ${f(Math.min(ys, yoyY(yo, xx, -d)))}`;
@@ -778,14 +782,14 @@ function chizmaSVG(k, opts = {}) {
     // tepa cheti: toʻgʻri yoki rama arkasi boʻylab (x1 dan x2 gacha)
     const tepaB = (x1, x2, bosh) => {
       if (!tY) return `${bosh ? "M" : "L"}${f(x1)} ${f(y + d)}L${f(x2)} ${f(y + d)}`;
-      let q = ""; for (let j = 0; j <= n; j++) { const xx = x1 + ((x2 - x1) * j) / n; q += `${bosh && !j ? "M" : "L"}${f(xx)} ${f(tepaY(tY, xx, y, d + eT))}`; } return q;
+      let q = ""; for (let j = 0; j <= n; j++) { const xx = x1 + ((x2 - x1) * j) / n; q += `${bosh && !j ? "M" : "L"}${f(xx)} ${f(tepaY(tY, xx, y, d + eT + (tY.rama ? q : 0)))}`; } return q;
     };
     if (yarim === "chap")
       return tepaB(x + d, cx - d, true) + yoyB(cx - d, xa - d) + `L${f(xa - d)} ${f(ys)}L${f(xa - d)} ${f(ul - d)}L${f(x + d)} ${f(ul - d)}Z`;
     if (yarim === "ong")
       return tepaB(cx + d, x + w - d, true) + `L${f(x + w - d)} ${f(ur - d)}L${f(xb + d)} ${f(ur - d)}L${f(xb + d)} ${f(ys)}` + yoyBT(xb + d, cx + d) + "Z";
-    const q = tepaB(x + d, x + w - d, true) + `L${f(x + w - d)} ${f(ur - d)}L${f(xb + d)} ${f(ur - d)}L${f(xb + d)} ${f(ys)}`;
-    return q + yoyBT(xb + d, (xa + xb) / 2) + yoyB((xa + xb) / 2, xa - d) + `L${f(xa - d)} ${f(ys)}L${f(xa - d)} ${f(ul - d)}L${f(x + d)} ${f(ul - d)}Z`;
+    const qq = tepaB(x + d, x + w - d, true) + `L${f(x + w - d)} ${f(ur - d)}L${f(xb + d)} ${f(ur - d)}L${f(xb + d)} ${f(ys)}`;
+    return qq + yoyBT(xb + d, (xa + xb) / 2) + yoyB((xa + xb) / 2, xa - d) + `L${f(xa - d)} ${f(ys)}L${f(xa - d)} ${f(ul - d)}L${f(x + d)} ${f(ul - d)}Z`;
   }
 
   // Lambri (foydalanuvchi, 2026-11-09): PVX, profil rangida, tik tasmalar 10 sm
@@ -1046,9 +1050,9 @@ function chizmaSVG(k, opts = {}) {
     const b = o.b, tY = o.tY, pY = o.pY;
     oynaTanla(o.p);
     if (o.u) {
-      if (!opts.kichik) s += `<path d="${uYol(o, d + t * 0.08)}" class="sht"/>`;
-      s += `<path d="${uYol(o, d + t * 0.3)}" class="oy" ${oynaUslub}/>`;
-      if (oynaGul) s += `<path d="${uYol(o, d + t * 0.3)}" class="gul" style="fill:url(#${gid}-gul)"/>`;
+      if (!opts.kichik) s += `<path d="${uYol(o, d + t * 0.08, t - d)}" class="sht"/>`;
+      s += `<path d="${uYol(o, d + t * 0.3, t - d)}" class="oy" ${oynaUslub}/>`;
+      if (oynaGul) s += `<path d="${uYol(o, d + t * 0.3, t - d)}" class="gul" style="fill:url(#${gid}-gul)"/>`;
       continue;
     }
     if (b.tur === "gluxoy") {
