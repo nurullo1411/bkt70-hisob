@@ -2817,6 +2817,7 @@ function szBos(b) {
     saqlaTarix();
     const [joy, kalit] = b.dataset.sz.split(":");
     const v = JSON.parse(b.dataset.v);
+    const eskiRama = joriy(tahrir).rama;
     ornat(joy, kalit, v);
     // Aldoks oynasi faqat 20 mm, boshqa seriyada 20 mm yoʻq
     if (kalit === "rama") {
@@ -2826,6 +2827,9 @@ function szBos(b) {
       if (ot) {
         const qv = seriyaQavatlar(v).includes(ot.oy.length) ? ot.oy.length : 2;
         if (qv !== ot.oy.length) { ornat("t", "oyna_turi", oynaStd(v, qv)); holat(`Bu seriyada ${ot.oy.length} qavatli oyna yoʻq — standart oyna qoʻyildi`); }
+        // butil standarti (foydalanuvchi, 2026-12-06): 20 mm li seriya (Aldoks, 6000 QVT/Trio, BKT-57) — 12, kattasi — 15,5;
+        // oyna oldingi seriya standartida boʻlsa yangisinikiga almashadi, qoʻlda tanlangani oʻzgarmaydi
+        else if (joriy(tahrir).oyna === oynaStd(eskiRama, qv) && oynaStd(v, qv) !== oynaStd(eskiRama, qv)) ornat("t", "oyna_turi", oynaStd(v, qv));
         ornat("s", "oyna_qalinligi", oynaTurkum(v, qv));
       }
       zakazBolakOynaTuzat();
