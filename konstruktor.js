@@ -529,7 +529,7 @@ function joyla(b, x, y, w, h, p, g, chuqur = 0, tY = null, pY = null) {
     const yl = b.chap_boy != null ? y + Number(b.chap_boy) : null, yr = b.ong_boy != null ? y + Number(b.ong_boy) : null;
     g.portallar.push({ p, x, y, w, h, xa, xb, tepa, c, ys, yl, yr, parallel: b.chuqurlik == null, chapAvto: b.chap == null, ongAvto: b.ong == null, b });
     g.impostlar.push({ portalTik: true, x: xa, y1: ys, y2: y + h }, { portalTik: true, x: xb, y1: ys, y2: y + h });
-    g.impostlar.push({ yoy: yo, x1: xa, x2: xb });
+    g.impostlar.push({ yoy: yo, x1: xa, x2: xb, portalYoy: true });
     if (yl != null) g.impostlar.push({ x1: x, y1: yl, x2: xa, y2: yl });
     if (yr != null) g.impostlar.push({ x1: xb, y1: yr, x2: x + w, y2: yr });
     const ul = yl ?? y + h, ur = yr ?? y + h;
@@ -770,18 +770,22 @@ function chizmaSVG(k, opts = {}) {
     const { xa, xb, yo, ys, yarim, cx, tY, eL = 0, eR = 0, eT = 0, eBL = 0, eBR = 0 } = o.u;
     const x = o.u.ux + eL, w = o.u.uw - eL - eR, ul = o.u.ul - eBL, ur = o.u.ur - eBR;
     const y = o.y + eT, n = 40;
-    const yoyB = (x1, x2) => { let q = ""; for (let j = 0; j <= n; j++) { const xx = x1 + ((x2 - x1) * j) / n; q += `L${f(xx)} ${f(yoyY(yo, xx, -d))}`; } return q; };
+    // arka boʻylab (2026-12-05): ustun chetigacha (xa − d / xb + d), uchida zich — oldin xa da toʻxtab, qiya chiziq bilan tushardi
+    // yoyB — oxiri ustunda (x2 da zich), yoyBT — boshi ustunda (x1 da zich)
+    const m = 64, yN = (xx) => `L${f(xx)} ${f(Math.min(ys, yoyY(yo, xx, -d)))}`;
+    const yoyB = (x1, x2) => { let q = ""; for (let j = 0; j <= m; j++) q += yN(x1 + (x2 - x1) * Math.sin((Math.PI * j) / (2 * m))); return q; };
+    const yoyBT = (x1, x2) => { let q = ""; for (let j = 0; j <= m; j++) q += yN(x1 + (x2 - x1) * (1 - Math.cos((Math.PI * j) / (2 * m)))); return q; };
     // tepa cheti: toʻgʻri yoki rama arkasi boʻylab (x1 dan x2 gacha)
     const tepaB = (x1, x2, bosh) => {
       if (!tY) return `${bosh ? "M" : "L"}${f(x1)} ${f(y + d)}L${f(x2)} ${f(y + d)}`;
       let q = ""; for (let j = 0; j <= n; j++) { const xx = x1 + ((x2 - x1) * j) / n; q += `${bosh && !j ? "M" : "L"}${f(xx)} ${f(tepaY(tY, xx, y, d + eT))}`; } return q;
     };
     if (yarim === "chap")
-      return tepaB(x + d, cx - d, true) + yoyB(cx - d, xa) + `L${f(xa - d)} ${f(ys)}L${f(xa - d)} ${f(ul - d)}L${f(x + d)} ${f(ul - d)}Z`;
+      return tepaB(x + d, cx - d, true) + yoyB(cx - d, xa - d) + `L${f(xa - d)} ${f(ys)}L${f(xa - d)} ${f(ul - d)}L${f(x + d)} ${f(ul - d)}Z`;
     if (yarim === "ong")
-      return tepaB(cx + d, x + w - d, true) + `L${f(x + w - d)} ${f(ur - d)}L${f(xb + d)} ${f(ur - d)}L${f(xb + d)} ${f(ys)}` + yoyB(xb, cx + d) + "Z";
+      return tepaB(cx + d, x + w - d, true) + `L${f(x + w - d)} ${f(ur - d)}L${f(xb + d)} ${f(ur - d)}L${f(xb + d)} ${f(ys)}` + yoyBT(xb + d, cx + d) + "Z";
     const q = tepaB(x + d, x + w - d, true) + `L${f(x + w - d)} ${f(ur - d)}L${f(xb + d)} ${f(ur - d)}L${f(xb + d)} ${f(ys)}`;
-    return q + yoyB(xb, xa) + `L${f(xa - d)} ${f(ys)}L${f(xa - d)} ${f(ul - d)}L${f(x + d)} ${f(ul - d)}Z`;
+    return q + yoyBT(xb + d, (xa + xb) / 2) + yoyB((xa + xb) / 2, xa - d) + `L${f(xa - d)} ${f(ys)}L${f(xa - d)} ${f(ul - d)}L${f(x + d)} ${f(ul - d)}Z`;
   }
 
   // Lambri (foydalanuvchi, 2026-11-09): PVX, profil rangida, tik tasmalar 10 sm
@@ -991,6 +995,19 @@ function chizmaSVG(k, opts = {}) {
   for (const c of g.impostlar) {
     if (c.portalTepa) { s += rect(c.x - t / 2, c.y1 + t, t, c.y2 - c.y1 - t - t / 2, "ra im"); continue; }
     if (c.portalTik) { s += rect(c.x - t / 2, c.y1, t, c.y2 - t - c.y1, "ra im"); continue; }
+    if (c.yoy && c.portalYoy) {
+      // Portal arkasi (foydalanuvchi, 2026-12-05: "tekis va chiroyli chizilmadi"): tasma ustunlarning tashqi chetidan
+      // ichki chetigacha toʻliq (oldin x boʻyicha t/2 qisqa kesilib, ustun bilan orasida oq pona qolardi);
+      // chetlarda nuqtalar zich (tik urinma joyida siniq chiqmasin), yoy ustun boshlanadigan ys gacha tushadi
+      const ys = c.yoy.y0 + c.yoy.c, n = 72, nx = (x1, x2, j) => x1 + ((x2 - x1) * (1 - Math.cos((Math.PI * j) / n))) / 2;
+      const ta = c.x1 - t / 2, tb = c.x2 + t / 2, ia = c.x1 + t / 2, ib = c.x2 - t / 2;
+      let p = `M${f(ta)} ${f(ys)}`;
+      for (let j = 0; j <= n; j++) { const xx = nx(ta, tb, j); p += "L" + f(xx) + " " + f(Math.min(ys, yoyY(c.yoy, xx, -t / 2))); }
+      p += `L${f(tb)} ${f(ys)}L${f(ib)} ${f(ys)}`;
+      for (let j = n; j >= 0; j--) { const xx = nx(ia, ib, j); p += "L" + f(xx) + " " + f(Math.min(ys, yoyY(c.yoy, xx, t / 2))); }
+      s += `<path d="${p}L${f(ia)} ${f(ys)}Z" class="ra im"/>`;
+      continue;
+    }
     if (c.yoy) {
       // egilgan impost: yoy boʻylab t qalinlikdagi tasma
       const n = Math.max(12, Math.ceil(((c.x2 - c.x1) / L) * 64));
@@ -1430,6 +1447,8 @@ function tekshirib(amal) {
   qayt();
 }
 
+// tanlangan yoʻl chizmadagi boʻlakmi (bolinish yoki portal tugunining oʻzi emas; 2026-12-05: portal qoʻyilganda panel yiqilardi)
+function bargmi(p) { try { return !!tugun(tahrir.bolak, p) && geometriya(tahrir).barglar.some((x) => x.p === p); } catch (_) { return false; } }
 function saqlaTarix() { orqaga.push(nusxa(tahrir)); if (orqaga.length > 50) orqaga.shift(); oldinga = []; }
 
 function asbobniQolla(p) {
@@ -1441,7 +1460,7 @@ function asbobniQollaIchki(kalit) {
   if (asbob === "lapsha" || asbob === "lapsha_y") {
     saqlaTarix();
     if (!lapshaBolish(p, asbob === "lapsha" ? "vertikal" : "gorizontal")) orqaga.pop();
-    if (!tugun(tahrir.bolak, tanlangan) || tugun(tahrir.bolak, tanlangan).tur === "bolinish") tanlangan = geometriya(tahrir).barglar[0].p;
+    if (!bargmi(tanlangan)) tanlangan = geometriya(tahrir).barglar[0].p;
     yangila();
     return;
   }
@@ -1527,7 +1546,7 @@ function asbobniQollaIchki(kalit) {
     default: orqaga.pop(); return;
   }
   if (asbob !== "ochir") tanlangan = tugun(tahrir.bolak, p) ? p : "";
-  if (!tugun(tahrir.bolak, tanlangan) || tugun(tahrir.bolak, tanlangan).tur === "bolinish") tanlangan = geometriya(tahrir).barglar[0].p;
+  if (!bargmi(tanlangan)) tanlangan = geometriya(tahrir).barglar[0].p;
   yangila();
 }
 
@@ -2310,6 +2329,7 @@ function panelniChiz() {
   const g = geometriya(tahrir);
   const belgi = belgilar(g.barglar)[tanlangan] || "";
   const o = g.barglar.find((x) => x.p === tanlangan);
+  if (!o) { $("k-panel").innerHTML = ""; return; }
   const turNomi = { gluxoy: "gluxoy", tabaqa: b.fortochka ? "fortochka" : b.dvaynoy ? "dvaynoy tabaqa" : "tabaqa", eshik: "eshik" }[b.tur];
   let p = `<div class="panel-bosh"><b>${belgi}</b> · ${turNomi} · ≈ ${yx(o.w)} × ${yx(o.h)} sm</div>`;
   if (b.tur === "tabaqa") {
@@ -2873,7 +2893,7 @@ $("k-bolimlar").addEventListener("click", (e) => {
   else if (b.dataset.tarix === "orqaga" && orqaga.length) { oldinga.push(nusxa(tahrir)); tahrir = orqaga.pop(); }
   else if (b.dataset.tarix === "oldinga" && oldinga.length) { orqaga.push(nusxa(tahrir)); tahrir = oldinga.pop(); }
   else return;
-  if (!tugun(tahrir.bolak, tanlangan) || tugun(tahrir.bolak, tanlangan).tur === "bolinish") tanlangan = geometriya(tahrir).barglar[0].p;
+  if (!bargmi(tanlangan)) tanlangan = geometriya(tahrir).barglar[0].p;
   yangila();
 });
 $("k-asboblar").addEventListener("click", (e) => {
@@ -2961,7 +2981,7 @@ $("k-panel").addEventListener("click", (e) => {
 $("k-saqla").addEventListener("click", () => konstruktorniYop(true));
 $("k-bekor").addEventListener("click", () => konstruktorniYop(false));
 function tanlanganniTuzat() {
-  if (!tugun(tahrir.bolak, tanlangan) || tugun(tahrir.bolak, tanlangan).tur === "bolinish") tanlangan = geometriya(tahrir).barglar[0].p;
+  if (!bargmi(tanlangan)) tanlangan = geometriya(tahrir).barglar[0].p;
 }
 // 🗑 (foydalanuvchi, 2026-11-09): tanlangan impost yoki lapsha olinadi (impost/lapshaga bosib tanlanadi);
 // impost tanlanmagan boʻlsa — ikki marta bosib hammasini tozalash
