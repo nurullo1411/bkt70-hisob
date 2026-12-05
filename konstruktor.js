@@ -1123,7 +1123,7 @@ function chizmaSVG(k, opts = {}) {
   // Oʻlcham chiziqlari: tik boʻlinishlar pastda, yotiqlari oʻngda; umumiy L pastda, H chapda.
   // Uchlari qiya chiziqcha (arxitektura uslubi), qiymat yumaloq taxtachada.
   let pastQator = 0, ongQator = 0, chapQator = 0;
-  const olchamChizigi = (x1, y1, x2, y2, qiymat, avto, kalit, uzat) => {
+  const olchamChizigi = (x1, y1, x2, y2, qiymat, avto, kalit, uzat, cls = "") => {
     const yot = y1 === y2;
     const uz = qadam * 0.16;
     let q = "";
@@ -1138,8 +1138,8 @@ function chizmaSVG(k, opts = {}) {
     const uzun = Math.hypot(x2 - x1, y2 - y1), pw0 = shrift * (0.7 + 0.56 * yozuv.length);
     const kk = Math.max(0.45, Math.min(1, (uzun * 0.94) / pw0));
     const pw = pw0 * kk, ph = shrift * 1.3 * kk;
-    const pill = rect(mx - pw / 2, my - ph / 2, pw, ph, "ol-fon" + (kalit ? " bosiladi" : ""), `rx="${f(ph / 2)}"`) +
-      matn(mx, my, yozuv, 0.9 * kk, "yoz olch" + (avto ? " avto" : ""));
+    const pill = rect(mx - pw / 2, my - ph / 2, pw, ph, "ol-fon" + (kalit ? " bosiladi" : "") + cls, `rx="${f(ph / 2)}"`) +
+      matn(mx, my, yozuv, 0.9 * kk, "yoz olch" + (avto ? " avto" : "") + cls);
     q += yot ? pill : `<g transform="rotate(-90 ${f(mx)} ${f(my)})">${pill}</g>`;
     if (kalit) {
       q += yot ? rect(x1, my - qadam * 0.45, x2 - x1, qadam * 0.9, "olbos", `data-ol="${kalit}"`)
@@ -1158,9 +1158,13 @@ function chizmaSVG(k, opts = {}) {
     // Bir xil yotiq boʻlinishlar (ustunlarda bir xil balandlikda, bir xil oʻlcham) — bitta oʻlcham qatori
     // (foydalanuvchi, 2026-12-05: 8 ustunli vitrajda oʻngda "≈109 / 250" 8 marta yonma-yon chiqardi).
     // Bosilsa — hammasiga bitta qiymat (kalitlar ";" bilan).
+    // Boʻlak tanlangan boʻlsa (foydalanuvchi, 2026-12-05: "120 ga oʻzgartirsam barcha yotiq impost surilyapti") —
+    // uning ustunidagi (eng yaqin) yotiq boʻlinish alohida toʻq sariq qator: bosilsa faqat shu ustun oʻzgaradi.
+    const tp = opts.tanlangan, ajrat = tp == null ? null : yotiq.filter((b) => b.p === "" || tp === b.p || String(tp).startsWith(b.p + "."))
+      .sort((a, b) => yolQism(b.p).length - yolQism(a.p).length)[0];
     const yGuruh = new Map();
     for (const b of yotiq) {
-      const kal = b.egilgan != null ? "e" + b.p
+      const kal = b === ajrat ? "t" + b.p : b.egilgan != null ? "e" + b.p
         : [yx(b.y), b.oraliq || 0, b.s.map(yx).join("/"), b.olchamlar.map((x) => (x == null ? "n" : "q")).join("")].join("|");
       if (!yGuruh.has(kal)) yGuruh.set(kal, []);
       yGuruh.get(kal).push(b);
@@ -1169,7 +1173,8 @@ function chizmaSVG(k, opts = {}) {
       const b = gr[0];
       const xx = L + qadam * (++ongQator);
       let q = b.y;
-      b.s.forEach((o, i) => { s += olchamChizigi(xx, q, xx, q + o, o, b.olchamlar[i] == null, gr.map((x) => `${x.p}|${i}`).join(";"), L + qadam * 0.2); q += o + (b.oraliq || 0); });
+      const cls = b === ajrat && yotiq.length > 1 ? " tanl-ol" : "";
+      b.s.forEach((o, i) => { s += olchamChizigi(xx, q, xx, q + o, o, b.olchamlar[i] == null, gr.map((x) => `${x.p}|${i}`).join(";"), L + qadam * 0.2, cls); q += o + (b.oraliq || 0); });
       if (b.egilgan != null) {
         // yoy impost chuqurligi: choʻqqidan uchlarigacha (≈ — arkaga parallel)
         const x2 = L + qadam * (++ongQator);
