@@ -1632,3 +1632,51 @@ body.d2.qora .korish-izoh { color: #9aa4b2; }
 
 /* 2 tabaqali eshik asbobi: ruchkali tabaqa strelkasi toʻq sariq (2026-12-05) */
 .ik .akt { stroke: var(--tanl, #e65100); stroke-width: 2.4; stroke-linecap: round; }
+
+/* ===== Tanlovlar dizayni — "Chiplar" (foydalanuvchi, 2026-12-06: "ixcham, sodda, tushunarli", ikki variantdan B tanlandi) =====
+   Konstruksiya ostidagi tanlovlar, ⚙ sozlamalar, oyna tarkibi: kichik yumaloq chiplar (32 px), tanlangani och koʻk fon + koʻk hoshiya;
+   butil — qatlamlar orasida uzuq hoshiyali chip. "body" — eski qoidalardan ustun boʻlishi uchun. */
+/* butil qatori ustun boʻlib sinmasin (#k-maydon label qoidasi uni ustun qilardi) */
+body #k-maydon label.tk-butil { flex-direction: row; align-items: center; margin: 0; }
+body .tk select, body .tk button { min-height: 36px; }
+
+body #k-jadval .jq { min-height: 44px; padding: 6px 0; gap: 8px; flex-wrap: wrap; }
+body .jadval .jq-nom { flex-basis: 30%; font-size: 13px; }
+body .jadval .jq-q { font-size: 14px; font-weight: 600; -webkit-line-clamp: 1; text-align: right; }
+body .jadval .jq-tg { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+body .jadval .jq-tg .jb { flex: 0 0 auto; min-height: 32px; min-width: 0; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  box-shadow: none; line-height: 1.1; white-space: nowrap; }
+body .jadval .jq-tg .jb.faol { background: rgba(13, 71, 161, .1); color: var(--asosiy); border-color: var(--asosiy); }
+body .jadval .jq-ser { flex-wrap: nowrap; }
+body .jadval .jq-ser .jq-nom { flex-basis: 30%; }
+body .jadval .jq-ser .jb { flex-direction: row; gap: 4px; }
+body .jadval .jq-ser .jb small { font-size: 11px; opacity: .8; }
+body .jadval .jq-ser .jb:not(.faol) small { display: none; }
+body #k-maydon .sz-bolim { margin: 16px 0 6px; font-size: 14px; font-weight: 700; }
+body #k-maydon .sz-bolim .xira { display: block; font-size: 12px; font-weight: 400; }
+body #k-maydon .sz-izoh { margin: 4px 0; font-size: 12px; }
+body #k-maydon .sz-seg { gap: 6px; }
+body #k-maydon .sz-seg button, body .tk .sz-seg button { flex: 0 0 auto; min-height: 32px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; box-shadow: none; }
+body #k-maydon .sz-seg button.faol, body .tk .sz-seg button.faol { background: rgba(13, 71, 161, .1); color: var(--asosiy); border-color: var(--asosiy); }
+body #k-maydon .sz-ramalar { display: flex; flex-wrap: wrap; gap: 6px; }
+body #k-maydon .sz-rama { flex-direction: row; gap: 6px; padding: 4px 12px; border-radius: 999px; min-height: 32px; }
+body #k-maydon .sz-rama .ik { width: 16px; height: 16px; }
+body #k-maydon .sz-rama b { font-size: 13px; }
+body #k-maydon .sz-rama span { font-size: 11px; }
+body #k-maydon .sz-ranglar { gap: 6px; }
+body #k-maydon .sz-rang { flex-direction: row; min-width: 0; min-height: 32px; padding: 3px 12px 3px 4px; gap: 6px; border-radius: 999px; font-size: 13px; flex: 0 0 auto; }
+body #k-maydon .sz-rang .namuna { width: 24px; height: 24px; border-radius: 50%; }
+body .tk { gap: 4px; background: var(--fon); border-radius: 12px; padding: 8px; }
+body .tk-qator { gap: 6px; background: var(--karta); border: 1px solid var(--chiziq); border-radius: 10px; padding: 4px 6px; }
+body .tk-qator .namuna { width: 18px; height: 18px; border-radius: 4px; flex: 0 0 auto; }
+body .tk-qator > span:not(.namuna) { flex-basis: 40px; font-size: 12px; }
+body .tk select { border: 0; background: transparent; padding: 2px 4px; font-size: 14px; font-weight: 600; min-height: 32px; }
+body .tk-qator select[data-tk="mm"] { flex: 0 0 96px; width: 96px; }
+body .tk-butil { justify-content: center; gap: 4px; font-size: 12px; color: var(--xira); padding: 0; }
+body .tk-butil > span::before { content: "⇕ "; }
+body .tk-butil select { flex: 0 0 auto; width: auto; border: 1px dashed var(--chiziq); border-radius: 999px; padding: 0 10px; font-size: 13px; min-height: 28px; }
+body .tk-jami { font-size: 13px; text-align: center; padding: 4px 0; }
+body .tk > .tugma { min-height: 40px; font-size: 15px; border-radius: 999px; }
+body .jadval .jq-tg { flex-wrap: nowrap; min-width: 0; }
+body .jadval .jq-tg .jb { flex: 0 1 auto; min-width: 0; padding: 4px 10px; overflow: hidden; text-overflow: ellipsis; }
+body .jadval .jq-ser .jb small { display: none; }

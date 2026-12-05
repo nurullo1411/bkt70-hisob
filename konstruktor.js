@@ -2693,6 +2693,9 @@ function sozlamaOynasi() {
   const b = szFokus != null ? szBloklar($("k-maydon")).find((x) => x.nom === szFokus) : null;
   if (b) {
     for (const el of $("k-maydon").children) el.style.display = b.els.includes(el) ? "" : "none";
+    // sarlavha takrorlanmasin ("Oyna / Oyna"; foydalanuvchi, 2026-12-06): oyna sarlavhasi bilan bir xil birinchi boʻlim nomi yashiriladi
+    const bs = b.els[0];
+    if (bs && bs.classList.contains("sz-bolim") && bs.textContent.trim() === b.nom) bs.style.display = "none";
     sar.textContent = b.nom;
     szBitta = b.guruh === 1;
   } else { szFokus = null; sar.textContent = "Konstruksiya sozlamalari"; }
