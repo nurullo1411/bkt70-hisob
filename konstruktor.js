@@ -903,7 +903,8 @@ function chizmaSVG(k, opts = {}) {
         for (const px of joylar(n, x1, x2)) q += pt(px - b / 2, yy, b, a);
       } else {
         // soni hisobdan (hisobot.tabaqa_petlya, pyChizma → tabOl / qanotYoz; foydalanuvchi, 2026-11-19); yoʻq boʻlsa — taxminiy
-        const n = ptN || (eshik ? (h > 260 ? 4 : 3) : h < 90 ? 2 : 3);
+        // dvaynoy — doim 2 ta koʻrinadi (foydalanuvchi, 2026-12-05: "2 dona petle koʻrinadi, 3 ta emas"; hisobda komplekt)
+        const n = dvaynoy && !eshik ? 2 : ptN || (eshik ? (h > 260 ? 4 : 3) : h < 90 ? 2 : 3);
         const xx = petlya === "ong" ? x + w - i - a / 2 : x + i - a / 2, ex = petlya === "ong" ? x2 : x1;
         for (const py of joylar(n, tepa(ex), past(ex))) q += pt(xx, py - b / 2, a, b);
       }
