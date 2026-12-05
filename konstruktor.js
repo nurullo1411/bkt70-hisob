@@ -13,6 +13,9 @@ let tahrir = null;      // tahrirlanayotgan konstruksiya (nusxa)
 let tahrirIndeks = -1;  // zakazdagi oʻrni, yangi boʻlsa -1
 let tanlanganImpost = null;  // "yoʻl|i" — tanlangan impost yoki lapsha (🗑 bilan olinadi)
 let tanlangan = "";     // tanlangan boʻlak yoʻli: "" ildiz, "1.0" ...
+// Foydalanuvchi oʻzi bosib belgilagan boʻlak (avtomatik tanlov emas) — faqat shunda oʻngda uning ustuni alohida
+// yotiq oʻlcham qatori boʻladi, aks holda bir xil ustunlar birga suriladi (foydalanuvchi, 2026-12-05)
+let qoldaTanlangan = null;
 let bolim = "impost";   // asboblar boʻlimi
 let asbob = null;       // tanlangan asbob yoki null (tanlash rejimi)
 let eshikOchilish = "ichkariga";
@@ -1158,9 +1161,9 @@ function chizmaSVG(k, opts = {}) {
     // Bir xil yotiq boʻlinishlar (ustunlarda bir xil balandlikda, bir xil oʻlcham) — bitta oʻlcham qatori
     // (foydalanuvchi, 2026-12-05: 8 ustunli vitrajda oʻngda "≈109 / 250" 8 marta yonma-yon chiqardi).
     // Bosilsa — hammasiga bitta qiymat (kalitlar ";" bilan).
-    // Boʻlak tanlangan boʻlsa (foydalanuvchi, 2026-12-05: "120 ga oʻzgartirsam barcha yotiq impost surilyapti") —
+    // Boʻlak foydalanuvchi oʻzi bosib belgilagan boʻlsa (foydalanuvchi, 2026-12-05: "oʻziga bosib belgilansa aynan oʻsha, boʻlmasa hammasi") —
     // uning ustunidagi (eng yaqin) yotiq boʻlinish alohida toʻq sariq qator: bosilsa faqat shu ustun oʻzgaradi.
-    const tp = opts.tanlangan, ajrat = tp == null ? null : yotiq.filter((b) => b.p === "" || tp === b.p || String(tp).startsWith(b.p + "."))
+    const tp = opts.ustunAjrat, ajrat = tp == null ? null : yotiq.filter((b) => b.p === "" || tp === b.p || String(tp).startsWith(b.p + "."))
       .sort((a, b) => yolQism(b.p).length - yolQism(a.p).length)[0];
     const yGuruh = new Map();
     for (const b of yotiq) {
@@ -1762,7 +1765,7 @@ function konstruktorniOch(i) {
   asbob = null;
   faqatShu = true;  // standart "Faqat shu konstruksiyaga" (foydalanuvchi, 2026-11-28); butun zakazga — ⚙ da
   orqaga = []; oldinga = [];
-  kZoom = 1;
+  kZoom = 1; qoldaTanlangan = null;
   $("asosiy").hidden = true;
   $("konstruktor").hidden = false;
   history.pushState({ ekran: "konstruktor" }, "");
@@ -1813,7 +1816,7 @@ function qoralamaniTikla() {
   tahrir = q.tahrir;
   faqatShu = true;
   orqaga = q.orqaga || []; oldinga = [];
-  kZoom = 1;
+  kZoom = 1; qoldaTanlangan = null;
   tanlangan = geometriya(tahrir).barglar[0].p;
   asbob = null;
   ekran("zakaz");
@@ -1832,7 +1835,8 @@ function yangila() {
   jadvalChiz();
   let kesYoz = null;
   try { const cm = chizmaMalumot(tahrir); tabOl = cm.tab; kesYoz = cm.yoz; } catch (_) { tabOl = {}; }
-  $("k-chizma").innerHTML = chizmaSVG(tahrir, { tanlangan: asbob || tanlanganImpost ? null : tanlangan, tanlanganImpost, tabOl, kesYoz });
+  $("k-chizma").innerHTML = chizmaSVG(tahrir, { tanlangan: asbob || tanlanganImpost ? null : tanlangan, tanlanganImpost, tabOl, kesYoz,
+    ustunAjrat: !asbob && !tanlanganImpost && qoldaTanlangan === tanlangan ? tanlangan : null });
   panelniChiz();
   oldindanHisobla();
   kSigdir();
@@ -2902,10 +2906,11 @@ $("k-chizma").addEventListener("click", (e) => {
     return;
   }
   const r = e.target.closest("[data-p]");
-  if (!r) return;
+  // konstruksiyadan tashqariga bosilsa — belgi olinadi, oʻngdagi yotiq oʻlcham yana hammasiga
+  if (!r) { if (qoldaTanlangan != null && !asbob) { qoldaTanlangan = null; yangila(); } return; }
   tanlanganImpost = null;
   if (asbob) { asbobniQolla(r.dataset.p); return; }
-  tanlangan = r.dataset.p;
+  tanlangan = r.dataset.p; qoldaTanlangan = tanlangan;
   yangila();
 });
 $("k-panel").addEventListener("change", (e) => {
