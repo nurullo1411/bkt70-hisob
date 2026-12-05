@@ -1355,10 +1355,15 @@ const lambriBor = () => !yangiTermo(seriyaRama());
 
 function asboblarniChiz() {
   if (!bolimBor(bolim)) bolim = "impost";
-  $("k-bolimlar").innerHTML = BOLIMLAR.filter(([id]) => bolimBor(id)).map(([id, nom, i]) => `<button data-bolim="${id}" class="${id === bolim ? "faol" : ""}" title="${nom}" aria-label="${nom}">${i}</button>`).join("") +
+  // faqat oʻzgarganda qayta chiziladi (foydalanuvchi, 2026-12-05: ↶ ↷ tez bosilganda qotardi — har bosishda tugma
+  // almashib, keyingi bosish olib tashlangan eski tugmaga tushardi)
+  const bolHtml = BOLIMLAR.filter(([id]) => bolimBor(id)).map(([id, nom, i]) => `<button data-bolim="${id}" class="${id === bolim ? "faol" : ""}" title="${nom}" aria-label="${nom}">${i}</button>`).join("") +
     `<button data-qalam class="${qalam ? "faol" : ""}" title="Qoʻlda chizish" aria-label="Qoʻlda chizish">✏️</button>` +
     `<button data-fason title="Fasonlar" aria-label="Fasonlar">${ik('<rect x="4" y="4" width="16" height="16" rx="1"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="4" y1="12" x2="20" y2="12"/>')}</button>` +
-    `<span class="bosh"></span><button data-tarix="orqaga" ${orqaga.length ? "" : "disabled"} aria-label="Orqaga">↶</button><button data-tarix="oldinga" ${oldinga.length ? "" : "disabled"} aria-label="Oldinga">↷</button>`;
+    `<span class="bosh"></span><button data-tarix="orqaga" aria-label="Orqaga">↶</button><button data-tarix="oldinga" aria-label="Oldinga">↷</button>`;
+  if ($("k-bolimlar").dataset.html !== bolHtml) { $("k-bolimlar").innerHTML = bolHtml; $("k-bolimlar").dataset.html = bolHtml; }
+  $("k-bolimlar").querySelector("[data-tarix=orqaga]").disabled = !orqaga.length;
+  $("k-bolimlar").querySelector("[data-tarix=oldinga]").disabled = !oldinga.length;
   const faolId = bolim === "shakl" ? shaklId(tahrir) : asbob;
   let html = ASBOBLAR[bolim].filter(([id]) => asbobBor(id)).map(([id, nom, i]) => `<button data-asbob="${id}" class="nomli${id === faolId ? " faol" : ""}" title="${nom}" aria-label="${nom}">${i}</button>`).join("");
   $("k-asboblar").innerHTML = html;

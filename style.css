@@ -1626,3 +1626,6 @@ body.d2.qora .korish-izoh { color: #9aa4b2; }
   #k-bolimlar .bosh { flex: 0 1 8px; }
   #k-bolimlar button[data-tarix] { font-size: 22px; }
 }
+
+/* ↶ ↷ va boʻlim tugmalari: tez ketma-ket bosish "ikki marta bosib kattalashtirish" deb olinmasin (2026-12-05) */
+#k-bolimlar, #k-bolimlar button, .k-tepa button { touch-action: manipulation; }
