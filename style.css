@@ -1680,3 +1680,11 @@ body .tk > .tugma { min-height: 40px; font-size: 15px; border-radius: 999px; }
 body .jadval .jq-tg { flex-wrap: nowrap; min-width: 0; }
 body .jadval .jq-tg .jb { flex: 0 1 auto; min-width: 0; padding: 4px 10px; overflow: hidden; text-overflow: ellipsis; }
 body .jadval .jq-ser .jb small { display: none; }
+/* boʻlak paneli: "Boshqa oyna" tarkibi setkaning ikkala ustunini egallaydi, oyna turi tanlovi siqilib qolmasin (foydalanuvchi, 2026-12-06: "oyna tanlash tugmasi kichik, sezilmayapti") */
+.sz-oynalar > .tk-sarlavha, .sz-oynalar > .tk { grid-column: 1 / -1; }
+body .tk-qator select[data-tk="tur"] { flex: 1 1 auto; min-width: 96px; background: var(--fon); border: 1px solid var(--chiziq); border-radius: 8px; }
+body .tk-qator select[data-tk="mm"] { background: var(--fon); border: 1px solid var(--chiziq); border-radius: 8px; }
+body .sz-oynalar { gap: 6px; }
+body .sz-oynalar .sz-oyna { min-height: 38px; padding: 4px 10px 4px 4px; border-radius: 999px; font-size: 13px; font-weight: 600; gap: 6px; line-height: 1.15; }
+body .sz-oynalar .sz-oyna .namuna { width: 26px; height: 26px; border-radius: 50%; flex: 0 0 auto; }
+body .sz-oynalar .sz-oyna.faol { background: rgba(13, 71, 161, .1); color: var(--asosiy); border-color: var(--asosiy); }
