@@ -2652,7 +2652,8 @@ function szBloklar(root) {
     b.qiymat = q.join(" · ");
     b.guruh = b.els.filter((el) => el.querySelector && el.querySelector("button, input")).length;
     // faqat 2 ta tanlov boʻlsa jadvalda yonma-yon tugma (foydalanuvchi, 2026-11-15)
-    const tg = b.guruh === 1 && !b.els.some((el) => el.querySelector("input")) ? [...b.els.find((el) => el.querySelector("button")).querySelectorAll("button")] : [];
+    // oyna tarkibi (select bor) — juft emas, bosilsa tanlovchi ochiladi ("Qoʻllash" olingach 2 ta qavat tugmasi qolgan, 2026-12-06)
+    const tg = b.guruh === 1 && !b.els.some((el) => el.querySelector("input, select")) ? [...b.els.find((el) => el.querySelector("button")).querySelectorAll("button")] : [];
     b.juft = tg.length === 2 ? tg : null;
   }
   return bl;
