@@ -922,8 +922,9 @@ function chizmaSVG(k, opts = {}) {
     const ym = (tepa(xo) + past(xo)) / 2;
     if (petlya === "ong") q += chiziq(x2, tepa(x2), x1, ym) + chiziq(x2, past(x2), x1, ym);
     else q += chiziq(x1, tepa(x1), x2, ym) + chiziq(x1, past(x1), x2, ym);
-    // dvaynoy: yon uchburchak + uchi pastdagi uchburchak (foydalanuvchi namunasi, 2026-11-05)
-    if (dvaynoy) q += chiziq(x1, tepa(x1), xo, past(xo), "ch uz") + chiziq(x2, tepa(x2), xo, past(xo), "ch uz");
+    // dvaynoy: yon uchburchak + uchi TEPADAGI uchburchak (foydalanuvchi, 2026-12-05: "pastga emas tepaga qarasin uchi";
+    // oldin 2026-11-05 namunasida uchi pastda edi) — pastki burchaklardan tepa oʻrtasiga
+    if (dvaynoy) q += chiziq(x1, past(x1), xo, tepa(xo), "ch uz") + chiziq(x2, past(x2), xo, tepa(xo), "ch uz");
     if (ruchkaBor !== false && eshik && !opts.kichik) {
       // eshik ruchkasi (foydalanuvchi, 2026-11-08): plastina, tabaqa ichiga qaragan dastak, kalit teshigi
       const pw = t * 0.55, ph = t * 3.4, chapda = petlya === "ong";
@@ -1276,8 +1277,8 @@ const ASBOBLAR = {
   tabaqa: [
     ["tab_chap", "Tabaqa, petlya chapda", ik(ramaIk() + '<path d="M6 5l12 7-12 7"/>')],
     ["tab_ong", "Tabaqa, petlya oʻngda", ik(ramaIk() + '<path d="M18 5L6 12l12 7"/>')],
-    ["dv_chap", "Dvaynoy, petlya chapda", ik(ramaIk() + '<path d="M6 5l12 7-12 7"/><path d="M6 5l6 14 6-14" class="uz"/>')],
-    ["dv_ong", "Dvaynoy, petlya oʻngda", ik(ramaIk() + '<path d="M18 5L6 12l12 7"/><path d="M6 5l6 14 6-14" class="uz"/>')],
+    ["dv_chap", "Dvaynoy, petlya chapda", ik(ramaIk() + '<path d="M6 5l12 7-12 7"/><path d="M6 19l6-14 6 14" class="uz"/>')],
+    ["dv_ong", "Dvaynoy, petlya oʻngda", ik(ramaIk() + '<path d="M18 5L6 12l12 7"/><path d="M6 19l6-14 6 14" class="uz"/>')],
     ["fortochka", "Fortochka, petlya pastda", ik(ramaIk() + '<path d="M5 19l7-14 7 14"/><path d="M10 4h4"/>')],
     ["fortochka_tepa", "Fortochka, petlya tepada", ik(ramaIk() + '<path d="M5 5l7 14 7-14"/><path d="M10 20h4"/>')],
     ["gluxoy", "Gluxoy", ik(ramaIk())],
