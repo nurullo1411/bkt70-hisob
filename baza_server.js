@@ -55,7 +55,7 @@ function bsHisobotZakaz(z, mijozlar) {
     m2_engelberg: bsSon(i.m2_engelberg), seriyalar: Array.isArray(i.seriyalar) ? i.seriyalar : [], nachalnik_haq: i.nachalnik_haq || null,
     exclusive_sex: i.exclusive_sex ?? null, exclusive_montaj: i.exclusive_montaj ?? null, dona_sex: i.dona_sex ?? null, dona_montaj: i.dona_montaj ?? null,
     shartnoma_sana: z.shartnoma_sana || "", tugadi_sana: z.tugadi_sana || "", sex_stavka: st(z.sex_stavka), montaj_stavka: st(z.montaj_stavka),
-    ochirilgan: !!z.ochirilgan };
+    servis: ["pullik", "kafolat"].includes(i.servis) ? i.servis : "", asl: i.asl ?? null, ochirilgan: !!z.ochirilgan };
 }
 // Kassa yozuvi (telefon shakli) → server shakli; zakaz raqami → uid. Xato boʻlsa {xato}.
 function bsQoshYozuv(y, raqamUid) {
@@ -94,6 +94,9 @@ function bsZakazPz(d) {
       return r;
     });
   if (d.m2_avto) ish.m2_avto = true;
+  // 0011: zakaz turi — aniq yuboriladi ("oddiy" ham), server servisda m² ni olib tashlaydi
+  if (["oddiy", "pullik", "kafolat"].includes(d.servis)) ish.servis = d.servis;
+  if (d.servis === "kafolat" && Number(d.asl) > 0) ish.asl = Number(d.asl);
   const malumot = { ...z };
   for (const k of ["tolangan", "versiya", "baza_id"]) delete malumot[k];
   if (malumot.ish && typeof malumot.ish === "object") {  // narx va haq — faqat ish da (rol tekshiruvi bilan), malumot nusxasiga emas

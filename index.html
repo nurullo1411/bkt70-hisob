@@ -2,14 +2,14 @@
 <html lang="uz">
 <head>
 <meta charset="utf-8">
-<meta name="ilova-versiya" content="2026-12-06 · 3c25a4f5">
+<meta name="ilova-versiya" content="2026-12-06 · 0a96fb16">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d47a1">
 <title>BKT 70 hisob</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=3c25a4f5">
+<link rel="stylesheet" href="style.css?v=0a96fb16">
 </head>
 <body>
 <header>
@@ -47,7 +47,7 @@
   </section>
 
   <button id="davom" class="davom karta" hidden></button>
-  <button id="kassa-och" class="davom karta kassa-och"><span class="xira">Kassa · qarzdorlar · foyda</span><b>📊 Hisobot</b><span class="bolim-oq">›</span></button>
+  <button id="kassa-och" class="davom karta kassa-och"><span class="xira">Registratsiya · kassa · hisobot</span><b>💼 Hisob-kitob</b><span class="bolim-oq">›</span></button>
   <button id="sklad-och" class="davom karta kassa-och"><span class="xira">Boʻlaklar · butun hivich · qiymati</span><b>📦 Sklad</b><span class="bolim-oq">›</span></button>
   <button id="katalog-och" class="davom karta kassa-och"><span class="xira">Oynalar · Akfa narxlari</span><b>📁 Katalog</b><span class="bolim-oq">›</span></button>
   <div class="bosh-sarlavha">Buyurtmalar</div>
@@ -177,6 +177,10 @@
       </div>
       <label class="keng-label">Izoh<textarea data-mijoz="izoh" rows="2"></textarea></label>
       <label class="btb-label"><input id="m-btb" type="checkbox"> BTB mijoz</label>
+      <div class="panjara mijoz">
+        <label>Zakaz turi<select id="m-tur"><option value="oddiy">Oddiy</option><option value="pullik">Servis (pullik)</option><option value="kafolat">Servis (kafolat, bepul)</option></select></label>
+        <label id="m-asl-q" hidden>Asl zakaz ID<input id="m-asl" type="number" inputmode="numeric" placeholder="masalan 1090"></label>
+      </div>
     </section>
 
     <details class="karta" data-t="h">
@@ -352,21 +356,22 @@
   </div>
 </div>
 
-<script src="ranglar.js?v=3c25a4f5"></script>
-<script src="kesish_karta.js?v=3c25a4f5"></script>
-<script src="diller_tahrir.js?v=3c25a4f5"></script>
-<script src="app.js?v=3c25a4f5"></script>
-<script src="qalam.js?v=3c25a4f5"></script>
-<script src="fasonlar.js?v=3c25a4f5"></script>
-<script src="konstruktor.js?v=3c25a4f5"></script>
-<script src="kassa.js?v=3c25a4f5"></script>
-<script src="zakaz_baza.js?v=3c25a4f5"></script>
-<script src="hisobot.js?v=3c25a4f5"></script>
-<script src="hisobot_ekran.js?v=3c25a4f5"></script>
-<script src="katalog.js?v=3c25a4f5"></script>
-<script src="xlsx.js?v=3c25a4f5"></script>
-<script src="server.js?v=3c25a4f5"></script>
-<script src="baza_server.js?v=3c25a4f5"></script>
-<script src="sklad.js?v=3c25a4f5"></script>
+<script src="ranglar.js?v=0a96fb16"></script>
+<script src="kesish_karta.js?v=0a96fb16"></script>
+<script src="diller_tahrir.js?v=0a96fb16"></script>
+<script src="app.js?v=0a96fb16"></script>
+<script src="qalam.js?v=0a96fb16"></script>
+<script src="fasonlar.js?v=0a96fb16"></script>
+<script src="konstruktor.js?v=0a96fb16"></script>
+<script src="kassa.js?v=0a96fb16"></script>
+<script src="zakaz_baza.js?v=0a96fb16"></script>
+<script src="hisobot.js?v=0a96fb16"></script>
+<script src="hisobot_ekran.js?v=0a96fb16"></script>
+<script src="registratsiya.js?v=0a96fb16"></script>
+<script src="katalog.js?v=0a96fb16"></script>
+<script src="xlsx.js?v=0a96fb16"></script>
+<script src="server.js?v=0a96fb16"></script>
+<script src="baza_server.js?v=0a96fb16"></script>
+<script src="sklad.js?v=0a96fb16"></script>
 </body>
 </html>

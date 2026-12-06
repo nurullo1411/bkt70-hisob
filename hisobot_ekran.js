@@ -2,7 +2,7 @@
 // Maʼlumot bazadan (amal "hisobot"), oxirgisi telefonda ("hisobot_kesh") — internet yoʻqda shu koʻrinadi.
 "use strict";
 
-const HB_TABLAR = [["umumiy", "Umumiy"], ["kassa", "Kassa"], ["qarz", "Qarzdorlar"], ["rasxod", "Rasxod"], ["oylik", "Oylik"], ["ishlar", "Ishlar"]];
+const HB_TABLAR = [["reg", "Registratsiya"], ["umumiy", "Umumiy"], ["kassa", "Kassa"], ["qarz", "Qarzdorlar"], ["rasxod", "Rasxod"], ["oylik", "Oylik"], ["ishlar", "Ishlar"]];
 const GRUXLAR = ["Grux 1", "Grux 2", "Grux 3", "Grux 4", "Grux 5", "Grux 6"];
 const MANTAJCHILAR = ["Mantaj 1", "Mantaj 2", "Mantaj 3", "Mantaj 4"];
 let hbTab = (() => { try { return localStorage.getItem("hb_tab") || "umumiy"; } catch (e) { return "umumiy"; } })();
@@ -31,6 +31,7 @@ function hbChiz() {
   $("kassa-ich").hidden = !kassada;
   $("hb-ich").hidden = kassada;
   if (kassada) return;
+  if (hbTab === "reg") { $("hb-ich").innerHTML = regChiz(); return; }   // registratsiya.js — hisobot ruxsatisiz rolga ham
   if (!hbMalumot) { $("hb-ich").innerHTML = `<p class="xira">${bazaUlangan() ? "Yuklanmoqda…" : "Bazaga ulanmagan."}</p>`; return; }
   const f = { umumiy: hbUmumiy, qarz: hbQarzdorlar, rasxod: hbRasxod, oylik: hbOylik, ishlar: hbIshlar }[hbTab];
   $("hb-ich").innerHTML = f();
@@ -70,6 +71,7 @@ function hbUmumiy() {
       <tr><td>Natsenka</td><td></td><td class="son">${hbFoiz(b.natsenka)}</td></tr>
       <tr><td>Xodim m² (kod 8, toʻlangan)</td><td class="son">− ${som(b.xodim_som)}</td><td></td></tr>
       <tr><td>Korxona rasxodlari</td><td class="son">− ${som(b.korxona_som)}</td><td></td></tr>
+      ${b.kafolat_soni ? `<tr><td>shundan kafolat xarajati (${b.kafolat_soni} ta)</td><td class="son">${som(b.kafolat_som)}</td><td></td></tr>` : ""}
       <tr class="qalin ${b.sof_som < 0 ? "manfiy" : ""}"><td>Sof foyda</td><td class="son">${som(b.sof_som)}</td><td class="son">${b.summa_som ? hbFoiz(b.sof_som / b.summa_som) : ""}</td></tr>
       <tr><td>1 m² ga sof foyda</td><td class="son">${som(b.bir_m2_sof)}</td><td></td></tr>
     </table>

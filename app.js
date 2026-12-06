@@ -307,7 +307,7 @@ function ekran(nom, push = true) {
   document.body.dataset.ekran = nom;
   $("orqaga").hidden = nom === "bosh";
   const bolim = BOSH_BOLIMLAR.find((h) => h[0] === arxivTab) || HOLATLAR.find((h) => h[0] === arxivTab);
-  $("sarlavha").textContent = nom === "bosh" ? "BKT 70 hisob" : nom === "royxat" ? bolim[1] : nom === "kassa" ? "Hisobot" : nom === "katalog" ? "Katalog" : nom === "sklad" ? "Sklad" : "Buyurtma maʼlumotlari";
+  $("sarlavha").textContent = nom === "bosh" ? "BKT 70 hisob" : nom === "royxat" ? bolim[1] : nom === "kassa" ? "Hisob-kitob" : nom === "katalog" ? "Katalog" : nom === "sklad" ? "Sklad" : "Buyurtma maʼlumotlari";
   if (nom === "kassa") { hbChiz(); kassaYangila(); }
   else if (nom === "katalog") katalogChiz();
   else if (nom === "sklad") { if (typeof skladChiz === "function") skladChiz(); }
@@ -374,7 +374,8 @@ function arxivga(matn) {
   try { z = JSON.parse(matn); } catch (e) { return; }
   if (!z || !z.id) return;
   const eski = arxivOl().find((x) => x.id === z.id), a = arxivOl().filter((x) => x.id !== z.id);
-  if (z.konstruksiyalar && z.konstruksiyalar.length) { a.unshift(z); zakazNavbatga(z.id); }
+  // servis zakazi (0011) chizmasiz ham saqlanadi (taʼmir, peredelka)
+  if ((z.konstruksiyalar && z.konstruksiyalar.length) || (typeof servisTuri === "function" && servisTuri(z))) { a.unshift(z); zakazNavbatga(z.id); }
   // oxirgi konstruksiya oʻchirildi — serverda ham (konstruksiyasiz koʻchgan zakazga tegmaydi)
   else if (eski && eski.konstruksiyalar && eski.konstruksiyalar.length && typeof zakazniServerdaOchir === "function") zakazniServerdaOchir({ ...eski, ...z });
   arxivYoz(a);
@@ -485,6 +486,7 @@ function muzlatYasa(z, taxminiy) {
 function muzlatHolatda(z, yangi) {
   if (yangi === "hisoblangan") return z.muzlatilgan ? { muzlatilgan: null } : {};
   if (z.muzlatilgan && !z.muzlatilgan.taxminiy) return {};
+  if (!(z.konstruksiyalar || []).length) return {};   // konstruksiyasiz (servis, qoʻlda summa) — muzlatadigan narx yoʻq
   const m = muzlatYasa(z);
   return m ? { muzlatilgan: m } : null;
 }
@@ -774,6 +776,12 @@ function hisobKitobniChiz() {
     (bazaUlangan() ? "" : `<br><span class="xira">Bazaga ulanmagan: ID va toʻlov chiqmaydi</span>`);
   $("holatlar").innerHTML = keyingiHolat(zakaz);
   $("m-btb").checked = !!(zakaz.mijoz && zakaz.mijoz.btb);
+  $("m-tur").value = servisTuri(zakaz) || "oddiy";
+  if (document.activeElement !== $("m-asl")) $("m-asl").value = (zakaz.ish && zakaz.ish.asl) || "";
+  $("m-asl-q").hidden = servisTuri(zakaz) !== "kafolat";
+  // raqam berilgach turini faqat ega/buxgalter oʻzgartiradi (0011)
+  const turQulf = !!zakaz.baza_id && bazaUlangan() && !zakazBazaRuxsat("summa_ozgar");
+  $("m-tur").disabled = turQulf; $("m-asl").disabled = turQulf;
   const ish = zakaz.ish || {};
   document.querySelectorAll("[data-ish]").forEach((el) => { if (document.activeElement !== el) el.value = ish[el.dataset.ish] ?? ""; });
   ishSeriyaChiz(); shMarjaChiz();
@@ -1560,6 +1568,18 @@ document.querySelectorAll("[data-ish]").forEach((el) => el.addEventListener(el.t
   else zakaz.ish[k] = el.tagName === "SELECT" ? v : Number(v.replace(",", "."));
   saqla("oxirgi_zakaz", JSON.stringify(zakaz)); shMarjaChiz();
 }));
+// Zakaz turi (0011): Oddiy / Servis pullik / Servis kafolat (asl zakaz ID). Raqam berilgach — faqat ega/buxgalter (server)
+function turYoz() {
+  zakaz.ish = zakaz.ish || {};
+  const t = $("m-tur").value;
+  if (t === "oddiy") { delete zakaz.ish.servis; delete zakaz.ish.asl; }
+  else { zakaz.ish.servis = t; if (t === "kafolat") { const a = Number($("m-asl").value); if (a > 0) zakaz.ish.asl = a; else delete zakaz.ish.asl; } else delete zakaz.ish.asl; }
+  $("m-asl-q").hidden = t !== "kafolat";
+  saqla("oxirgi_zakaz", JSON.stringify(zakaz));
+  if (typeof ishSeriyaChiz === "function") ishSeriyaChiz();
+}
+$("m-tur").addEventListener("change", turYoz);
+$("m-asl").addEventListener("change", turYoz);
 $("m-btb").addEventListener("change", () => {
   zakaz.mijoz = zakaz.mijoz || {};
   if ($("m-btb").checked) zakaz.mijoz.btb = true; else delete zakaz.mijoz.btb;

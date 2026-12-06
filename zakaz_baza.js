@@ -20,13 +20,18 @@ let zYuborTaymer = null;
 // saqla("oxirgi_zakaz") → arxivga → shu yer: zakaz navbatga, 3 s dan keyin yuboriladi
 function zakazNavbatga(id) {
   if (!bazaUlangan() || !id || !zakazYuboradi()) return;  // pulsiz rol (ishchi, nachalnik) zakazni yozmaydi
+  const zz = (typeof arxivOl === "function" ? arxivOl() : []).find((x) => x.id === id) || (zakaz && zakaz.id === id ? zakaz : null);
+  if (zz && servisTuri(zz) === "kafolat" && !(Number((zz.ish || {}).asl) > 0)) return;   // kafolat: asl ID kiritilguncha yuborilmaydi
   const n = zNavbat();
   if (!n.includes(id)) { n.push(id); zNavbatYoz(n); }
   clearTimeout(zYuborTaymer);
   zYuborTaymer = setTimeout(zakazlarniYubor, 3000);
 }
 
+// Servis zakazi (0011, foydalanuvchi 2026-12-06): z.ish.servis = "pullik" | "kafolat" (asl — asl zakaz ID); yoʻq — oddiy
+const servisTuri = (z) => { const s = z && z.ish && z.ish.servis; return s === "pullik" || s === "kafolat" ? s : ""; };
 function shartnomaSumma(z) {
+  if (servisTuri(z) === "kafolat") return { summa: 0, valyuta: "UZS" };   // kafolat — bepul
   const s = z.shartnoma || {};
   if (Number(s.summa) > 0) return { summa: Number(s.summa), valyuta: s.valyuta === "USD" ? "USD" : "UZS" };
   return { summa: Number(z.narx_som) || 0, valyuta: "UZS" };
@@ -49,6 +54,7 @@ function seriyaM2Avto(z) {
 }
 function ishSeriyalar(z) {
   const i = z.ish || {};
+  if (servisTuri(z)) return { seriyalar: [], avto: false };   // servisda m² avto yoʻq — xodim haqi dona (qoʻlda)
   if (Array.isArray(i.seriyalar)) return { seriyalar: i.seriyalar, avto: false };
   // 0008 dan oldingi telefon: avto Termo m² (= konstruktor yuzasi) belgisiz yuborilgan — avto deb olinadi
   const eskiAvto = (z.konstruksiyalar || []).length && ISH_M2.every((k) => k === "m2_termo" || !Number(i[k])) && Math.abs(Number(i.m2_termo) - zakazM2(z)) < 0.01;
@@ -57,7 +63,8 @@ function ishSeriyalar(z) {
 }
 function ishMaydonlari(z) {
   const i = z.ish || {}, s = ishSeriyalar(z);
-  const r = { dona: i.dona, grux: i.grux || "", mantajchi: i.mantajchi || "", bitish: (z.mijoz && z.mijoz.muddat) || "" };
+  const r = { dona: i.dona, grux: i.grux || "", mantajchi: i.mantajchi || "", bitish: (z.mijoz && z.mijoz.muddat) || "",
+    servis: servisTuri(z) || "oddiy", ...(servisTuri(z) === "kafolat" ? { asl: Number(i.asl) || null } : {}) };
   for (const k of ["exclusive_sex", "exclusive_montaj", "dona_sex", "dona_montaj"]) r[k] = i[k];
   if (s.seriyalar) { Object.assign(r, Object.fromEntries(ISH_M2.map((k) => [k, 0])), guruhM2(s.seriyalar)); r.seriyalar = s.seriyalar; if (s.avto) r.m2_avto = true; }
   else for (const k of ISH_M2) r[k] = i[k];
@@ -77,9 +84,18 @@ async function zakazlarniYubor() {
       const z = a.find((x) => x.id === id);
       if (!z) { zNavbatYoz(zNavbat().filter((x) => x !== id)); continue; }
       const sh = shartnomaSumma(z);
-      const r = await baza("zakaz_yoz", { zakaz: { uid: z.id, versiya: z.versiya || 0, summa: sh.summa, valyuta: sh.valyuta,
-        holat: holatOl(z), kurs: Number(ol("kurs")) || "", m2: Math.round(zakazM2(z) * 100) / 100, montaj: montajBor(z),
-        ...ishMaydonlari(z), zakaz: z } });
+      let r;
+      try {
+        r = await baza("zakaz_yoz", { zakaz: { uid: z.id, versiya: z.versiya || 0, summa: sh.summa, valyuta: sh.valyuta,
+          holat: holatOl(z), kurs: Number(ol("kurs")) || "", m2: Math.round(zakazM2(z) * 100) / 100, montaj: montajBor(z),
+          ...ishMaydonlari(z), zakaz: z } });
+      } catch (e) {
+        // Server rad etdi (4xx, sessiya emas): shu zakaz navbatdan chiqadi, qolganlari yuboriladi; tuzatib saqlansa yana navbatga tushadi
+        if (!(e.st >= 400 && e.st < 500 && e.st !== 401)) throw e;
+        zNavbatYoz(zNavbat().filter((x) => x !== id));
+        holat(`Zakaz “${(z.mijoz && z.mijoz.ism) || z.nom || id}” serverga yozilmadi: ${e.message}`);
+        continue;
+      }
       if (r.ziddiyat) {
         // Sex belgilari ikki telefonda: kesildi birlashtiriladi va qayta yuboriladi (foydalanuvchi, 2026-11-16)
         const birga = r.server && r.server.zakaz && (z.kesildi || r.server.zakaz.kesildi) ? kesildiBirlashtir(r.server.zakaz.kesildi, z.kesildi) : null;
@@ -221,9 +237,10 @@ async function holatniOzgartir(id, yangi) {
     catch (e) { holat("Holat oʻzgarmadi: " + (navigator.onLine === false ? "internet yoʻq" : e.message)); }
     return;
   }
-  if (yangi === "shartnoma" && !(shartnomaSumma(z).summa > 0)) { holat("Avval shartnoma summasini kiriting"); return; }
+  if (yangi === "shartnoma" && servisTuri(z) === "kafolat" && !(Number((z.ish || {}).asl) > 0)) { holat("Kafolat: asl zakaz ID sini kiriting"); return; }
+  if (yangi === "shartnoma" && servisTuri(z) !== "kafolat" && !(shartnomaSumma(z).summa > 0)) { holat("Avval shartnoma summasini kiriting"); return; }
   // Seriya boʻyicha m² (yoki dona) majburiy — yil oxirida qaysi seriyadan necha m² (foydalanuvchi, 2026-12-06)
-  if (yangi === "shartnoma" && holatOl(z) === "hisoblangan") {
+  if (yangi === "shartnoma" && holatOl(z) === "hisoblangan" && !servisTuri(z)) {
     const im = ishMaydonlari(z);
     if (!(ishJamiM2(im) > 0 || Number(im.dona) > 0)) { holat("Seriya va m² ni kiriting (Ish boʻlimida)"); return; }
   }

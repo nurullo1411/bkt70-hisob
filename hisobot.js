@@ -76,8 +76,9 @@ function hisobotTuz(d, o = {}) {
   };
   const hammasi = zakazlar.map(zakazQatori).sort((a, b) => a.id - b.id);
 
-  // Savdo: shartnoma tuzilgan sana davrda
-  const savdo = hammasi.filter((z) => ichida(z.shartnoma_sana || z.sana));
+  // Savdo: shartnoma tuzilgan sana davrda. Kafolat servisi (bepul, 0011) savdo emas — soni va mijozga kirmaydi
+  const kafolatmi = (z) => z.servis === "kafolat";
+  const savdo = hammasi.filter((z) => ichida(z.shartnoma_sana || z.sana) && !kafolatmi(z));
   const bitgan = hammasi.filter((z) => z.bitgan && ichida(z.tugadi_sana));
   const m2 = (royxat) => Object.fromEntries(M2_TURLARI.map(([k]) => [k, Math.round(royxat.reduce((a, z) => a + hbSon(z[k]), 0) * 100) / 100]));
   const mijozSoni = (royxat) => new Set(royxat.map((z) => (z.btb ? "btb:" + String(z.mijoz).trim().toLowerCase() : "z:" + z.id))).size;
@@ -142,7 +143,10 @@ function hisobotTuz(d, o = {}) {
       som: savdo.filter((z) => z.valyuta !== "USD").reduce((a, z) => a + hbSon(z.summa), 0),
       bitgan_som: savdo.filter((z) => z.bitgan).reduce((a, z) => a + shartnomaSom(z), 0),
       m2: m2(savdo) },
-    bitgan: { soni: bitgan.length, summa_som: bitganSumma, material_som: bitganMaterial, foyda_som: foyda,
+    bitgan: { soni: bitgan.filter((z) => !kafolatmi(z)).length,
+      // kafolat xarajati (0011): bitgan oyida, material + xodim (sof ichida bor, alohida koʻrsatish uchun)
+      kafolat_som: bitgan.filter(kafolatmi).reduce((a, z) => a - (z.marja ? z.marja.sof_som : 0), 0),
+      kafolat_soni: bitgan.filter(kafolatmi).length, summa_som: bitganSumma, material_som: bitganMaterial, foyda_som: foyda,
       marja: bitganSumma ? foyda / bitganSumma : 0, natsenka: bitganMaterial ? foyda / bitganMaterial : 0,
       m2: bitganM2, jami_m2: jamiBitganM2, xodim_som: xodim, korxona_som: korxona, sof_som: sof,
       bir_m2_sof: jamiBitganM2 ? sof / jamiBitganM2 : 0, ogoh_soni: bitgan.filter((z) => z.marja && z.marja.ogoh).length, chegara,
@@ -377,5 +381,53 @@ function hayriyaYil(d, yil, kurs) {
   return { ...r, oldingi, qoldiq: oldingi + r.hisoblangan - r.berilgan };
 }
 
-if (typeof module !== "undefined") module.exports = { hbBugunOy, hayriyaFoiz, hayriyaYil, HAYRIYA_FOIZ, qoldaQator, STAVKA_GURUH, hisobotTuz, oylikJadval, seriyaM2Jadval, xodimHaqi, zakazXodimHaqi, korxonaM2, zakazMarja, taxminiyMarja, guruhM2, seriyaGuruh, ishJamiM2,
+// ---------- Registratsiya (1-qadam, foydalanuvchi 2026-12-06) ----------
+// Tur: Servis (pullik/kafolat) > BTB > BTC. Olingan sana — shartnoma sanasi; bitish — Buyurtmachi "Muddat"; kechikdi — bitish oʻtgan, ish bitmagan.
+const regTuri = (z) => (z.servis === "kafolat" ? "Kafolat" : z.servis === "pullik" ? "Servis" : z.btb ? "BTB" : "BTC");
+const REG_TURLAR = { btb: (z) => !z.servis && z.btb, btc: (z) => !z.servis && !z.btb, servis: (z) => !!z.servis };
+function regQatorlar(zakazlar, f = {}) {
+  const bugun = f.bugun || new Date().toISOString().slice(0, 10), q = String(f.qidiruv || "").trim().toLowerCase();
+  return (zakazlar || []).filter((z) => z.id && !z.ochirilgan).map((z) => {
+    const bitgan = z.bitgan ?? bitganmi(z), olingan = z.shartnoma_sana || z.sana || "", bitish = z.bitish || "";
+    return { uid: z.uid, id: z.id, mijoz: z.mijoz || "", tur: regTuri(z), holat: z.holat, bitgan, olingan, bitish, servis: z.servis || "", asl: z.asl ?? null,
+      summa: z.summa, valyuta: z.valyuta, qarz: z.qarz, kechikdi: !!bitish && !bitgan && bitish < bugun };
+  }).filter((x) => {
+    const z = zakazlar.find((y) => y.uid === x.uid);
+    if (f.tur && REG_TURLAR[f.tur] && !REG_TURLAR[f.tur](z)) return false;
+    if (f.holat === "jarayonda" && x.bitgan) return false;
+    if (f.holat === "bitgan" && !x.bitgan) return false;
+    if (f.oy && !x.olingan.startsWith(f.oy)) return false;
+    if (f.qarzdor && !(hbSon(x.qarz) > 0.009)) return false;
+    if (q && !(x.mijoz.toLowerCase().includes(q) || String(x.id).includes(q))) return false;
+    return true;
+  }).sort((a, b) => (b.kechikdi - a.kechikdi) || b.id - a.id);
+}
+// Zakaz kartasi → Natija: reja (straxovkasiz material, ilova hisobi) va haqiqiy; 3 bosqich marja (foydalanuvchi, 2026-12-06):
+// ustama = shartnoma − material; ish = ustama − xodim haqi; sof = ish − korxona ulushi (⚠ chegara shunda). Kafolat xarajati — shu zakazga kafolatlar
+// (material + xodim), faqat kartada koʻrsatiladi; hisobotda kafolat bitgan oyida. Bitmagan zakaz — korxona ulushi bugungi oy stavkasi bilan (taxminiy).
+const REJA_CHEGARA = 0.10;
+function regNatija(z, h, d, o = {}) {
+  const kurs = hbSon(o.kurs) || h.kurs, chegara = { ...MARJA_CHEGARA, ...((d.stavkalar && d.stavkalar.marja) || {}) };
+  const korxona = korxonaM2(d, z.bitgan && z.tugadi_sana ? hbOy(z.tugadi_sana) : (o.bugunOy || hbBugunOy()));
+  const m = zakazMarja(z, { d, kurs, korxona, chegara });
+  const kafolatlar = (h.zakazlar || []).filter((k) => k.servis === "kafolat" && Number(k.asl) === Number(z.id)).map((k) => {
+    const km = zakazMarja(k, { d, kurs, korxona: { stavka: 0 }, chegara });
+    return { id: k.id, holat: k.holat, bitgan: k.bitgan, som: Math.round(km.material_som + km.xodim_som) };
+  });
+  const kafolat = kafolatlar.reduce((a, k) => a + k.som, 0);
+  const sh = m.shartnoma_som, ulush = (x) => (sh > 0 ? x / sh : null);
+  const reja = o.reja_som > 0 ? Math.round(o.reja_som) : null;
+  const farq = reja && m.material_som > 0 ? (m.material_som - reja) / reja : null;
+  const ustama = sh - m.material_som, ish = ustama - m.xodim_som;
+  const ogohlar = [];
+  if (farq != null && farq > REJA_CHEGARA) ogohlar.push(`Material rejadan ${String(Math.round(farq * 1000) / 10).replace(".", ",")} % koʻp`);
+  if (z.servis === "kafolat" && hbSon(z.tolangan) > 0) ogohlar.push("Kafolat (bepul) zakazga toʻlov yozilgan — tekshiring");
+  if (m.xodim_ogoh && m.xodim_ogoh.length) ogohlar.push(...m.xodim_ogoh);
+  return { shartnoma_som: sh, reja_som: reja, material_som: m.material_som, farq, reja_ogoh: farq != null && farq > REJA_CHEGARA,
+    ustama_som: Math.round(ustama), ustama_marja: ulush(ustama), xodim_som: Math.round(m.xodim_som), ish_som: Math.round(ish), ish_marja: ulush(ish),
+    korxona_som: m.korxona_som, korxona_taxminiy: m.taxminiy || !z.bitgan, sof_som: m.sof_som, sof_marja: m.marja, chegara: m.chegara, ogoh: m.ogoh,
+    kafolatlar, kafolat_som: kafolat, sof_kafolat_som: m.sof_som - kafolat, sof_kafolat_marja: ulush(m.sof_som - kafolat), ogohlar };
+}
+
+if (typeof module !== "undefined") module.exports = { regTuri, regQatorlar, regNatija, REJA_CHEGARA, hbBugunOy, hayriyaFoiz, hayriyaYil, HAYRIYA_FOIZ, qoldaQator, STAVKA_GURUH, hisobotTuz, oylikJadval, seriyaM2Jadval, xodimHaqi, zakazXodimHaqi, korxonaM2, zakazMarja, taxminiyMarja, guruhM2, seriyaGuruh, ishJamiM2,
   HB_KODLAR, KORXONA_KODLARI, M2_TURLARI, GURUHLAR, SERIYA_GURUH, YETKAZUVCHILAR };
