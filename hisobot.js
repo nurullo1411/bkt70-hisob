@@ -146,6 +146,7 @@ function hisobotTuz(d, o = {}) {
       marja: bitganSumma ? foyda / bitganSumma : 0, natsenka: bitganMaterial ? foyda / bitganMaterial : 0,
       m2: bitganM2, jami_m2: jamiBitganM2, xodim_som: xodim, korxona_som: korxona, sof_som: sof,
       bir_m2_sof: jamiBitganM2 ? sof / jamiBitganM2 : 0, ogoh_soni: bitgan.filter((z) => z.marja && z.marja.ogoh).length, chegara,
+      // eskirgan (0010 dan ekranda yoʻq, eski test uchun qoldi) — hayriya hisobi: hayriyaYil
       hayriya_som: Math.max(0, sof) * hayriyaFoiz / 100, hayriya_berildi: rasxod["40"] || 0 },
     kassa: { qoldiq: d.qoldiq || {}, tushum_som: tushum, rasxod, rasxod_jami: rasxodJami },
     nasiya: { soni: nasiya.length, som: nasiyaSom(nasiya), bitgan_som: nasiyaSom(nasiya.filter((z) => z.bitgan)) },
@@ -324,5 +325,46 @@ function oylikJadval(d, yil, kurs) {
   return oylar;
 }
 
-if (typeof module !== "undefined") module.exports = { qoldaQator, STAVKA_GURUH, hisobotTuz, oylikJadval, seriyaM2Jadval, xodimHaqi, zakazXodimHaqi, korxonaM2, zakazMarja, taxminiyMarja, guruhM2, seriyaGuruh, ishJamiM2,
+// Hayriya fondi (sherik, kod 40; foydalanuvchi, 2026-12-06): foiz × bitgan ishlar sof foydasi (zakaz boʻyicha — Ishlar marjasi bilan bir xil,
+// ish bitgan oyida). Kod 10 (savdo boʻlimi oyligi) — korxona xarajati, asosga qaytarilmaydi. Yil ichida oylar qoʻshiladi (zarar keyingi foydadan
+// ayriladi); yil jami manfiy → 0, keyingi yilga oʻtmaydi. Foiz ⚙ da: stavkalar.hayriya [{dan: "YYYY-MM", foiz}] — oʻzgargan oydan; yoʻq — 10.
+// Berilgan — kassa kod 40 chiqim (kod 40 kirim — qaytgan, ayriladi). Oʻtgan oy hisoblangani yangi maʼlumot (kech yuk, kurs) bilan oʻzgarishi mumkin.
+const HAYRIYA_FOIZ = 10;
+// Toshkent boʻyicha bugungi oy "YYYY-MM" (server _bugun() bilan bir xil; UTC da oy boshida soat 00–05 oʻtgan oy chiqardi)
+function hbBugunOy(d = new Date()) { return d.toLocaleDateString("sv", { timeZone: "Asia/Tashkent" }).slice(0, 7); }
+function hayriyaFoiz(tarix, oy) {
+  let f = HAYRIYA_FOIZ;
+  const t = (Array.isArray(tarix) ? tarix : []).filter((x) => x && /^\d{4}-\d{2}$/.test(String(x.dan))).sort((a, b) => String(a.dan).localeCompare(String(b.dan)));
+  for (const x of t) if (String(x.dan) <= oy) f = hbSon(x.foiz);
+  return f;
+}
+function hayriyaYil(d, yil, kurs) {
+  yil = String(yil).slice(0, 4);
+  const h = hisobotTuz(d, { davr: yil, kurs });
+  const tarix = d.stavkalar && d.stavkalar.hayriya;
+  const oylar = [];
+  for (let i = 1; i <= 12; i++) { const oy = `${yil}-${String(i).padStart(2, "0")}`; oylar.push({ oy, sof_som: 0, foiz: hayriyaFoiz(tarix, oy), hayriya_som: 0, berilgan_som: 0, soni: 0 }); }
+  const byOy = Object.fromEntries(oylar.map((x) => [x.oy, x]));
+  let taxminiy = 0, sanasiz = 0;
+  for (const z of h.zakazlar) {
+    if (!z.bitgan) continue;
+    if (!z.tugadi_sana) { if (String(z.shartnoma_sana || z.sana || "").startsWith(yil)) sanasiz++; continue; }   // faqat shu yil shartnomasi
+    const o = byOy[hbOy(z.tugadi_sana)];
+    if (!o || !z.marja) continue;
+    o.sof_som += z.marja.sof_som; o.soni++;
+    if (z.marja.taxminiy || (z.marja.xodim_ogoh && z.marja.xodim_ogoh.length)) taxminiy++;
+  }
+  for (const x of d.harakatlar || []) {
+    if (String(x.kod) !== "40" || (x.tur !== "chiqim" && x.tur !== "kirim")) continue;
+    const o = byOy[hbOy(x.sana)];
+    if (o) o.berilgan_som -= hbSom(x.summa, x.valyuta, x.kurs);   // chiqim summasi manfiy (berildi +), kirim musbat (qaytdi −)
+  }
+  for (const o of oylar) { o.hayriya_som = Math.round(o.sof_som * o.foiz / 100); o.berilgan_som = Math.round(o.berilgan_som); }
+  const jami = oylar.reduce((a, o) => a + o.hayriya_som, 0), berilgan = oylar.reduce((a, o) => a + o.berilgan_som, 0);
+  const hisoblangan = Math.max(0, jami);
+  return { yil, oylar, jami_som: jami, hisoblangan, berilgan, qoldiq: hisoblangan - berilgan, taxminiy, sanasiz,
+    foiz: hayriyaFoiz(tarix, oylar[11].oy) };
+}
+
+if (typeof module !== "undefined") module.exports = { hbBugunOy, hayriyaFoiz, hayriyaYil, HAYRIYA_FOIZ, qoldaQator, STAVKA_GURUH, hisobotTuz, oylikJadval, seriyaM2Jadval, xodimHaqi, zakazXodimHaqi, korxonaM2, zakazMarja, taxminiyMarja, guruhM2, seriyaGuruh, ishJamiM2,
   HB_KODLAR, KORXONA_KODLARI, M2_TURLARI, GURUHLAR, SERIYA_GURUH, YETKAZUVCHILAR };

@@ -50,6 +50,8 @@ function hbUmumiy() {
   const kassaJami = Object.entries(h.kassa.qoldiq).reduce((a, [k, x]) => a + (k === "naqd_usd" ? x * h.kurs : x), 0);
   const m2q = M2_TURLARI.map(([k, y]) => `<tr><td>${y}</td><td class="son">${son(s.m2[k], 2)}</td><td class="son">${son(b.m2[k], 2)}</td></tr>`).join("");
   const rasxod = Object.entries(h.kassa.rasxod).filter(([, x]) => Math.abs(x) > 0.5).sort((a, c) => c[1] - a[1]);
+  const hy = hayriyaYil(hbMalumot, (hbDavr || hbBugunOy()).slice(0, 4));
+  const hyOgoh = [hy.taxminiy ? `⚠ ${hy.taxminiy} ta zakaz taxminiy (xodim haqi yoki korxona ulushi yoʻq)` : "", hy.sanasiz ? `⚠ ${hy.sanasiz} ta bitgan zakazda tugash sanasi yoʻq` : ""].filter(Boolean).join(" · ");
   return hbDavrTanlov() + `<div class="hb-grid">
       ${hbKarta("Mijozlar (shartnoma)", `${s.mijozlar} <small>/ ${s.soni} ta</small>`)}
       ${hbKarta("Savdo", som(s.summa_som), [s.som ? som(s.som) : "", s.usd ? usd(s.usd) : ""].filter(Boolean).join(" + "))}
@@ -57,6 +59,7 @@ function hbUmumiy() {
       ${hbKarta("Kassa (hozir)", som(kassaJami), `AKFA kursi ${h.kurs || "—"}`)}
       ${hbKarta("Bizdan qarzdorlar", som(mijozQarzi(h).jami), hbIkkiPul(mijozQarzi(h)), "ogoh")}
       ${hbKarta("Ishxona qarzi", som(ishxonaQarzi(h).jami), hbIkkiPul(ishxonaQarzi(h)), ishxonaQarzi(h).jami > 0 ? "ogoh" : "")}
+      ${hbKarta(`Hayriya fondi ${hy.yil} (yil boshidan)`, som(hy.qoldiq), `${hy.qoldiq < 0 ? "ortiqcha berilgan · " : "berilishi kerak · "}hisoblangan ${som(hy.hisoblangan)} · berilgan ${som(hy.berilgan)}`, hy.qoldiq > 0 ? "ogoh" : "")}
       ${hbKarta("Past marja ⚠", `${b.ogoh_soni} <small>/ ${b.soni} ta bitgan</small>`, `chegara BTB ${b.chegara.btb} % · oddiy ${b.chegara.oddiy} % — Ishlar`, b.ogoh_soni ? "ogoh" : "")}
     </div>
     <h3 class="hb-sar">Bitgan ishlar <small>(tugagan oyi boʻyicha · ${b.soni} ta)</small></h3>
@@ -69,8 +72,16 @@ function hbUmumiy() {
       <tr><td>Korxona rasxodlari</td><td class="son">− ${som(b.korxona_som)}</td><td></td></tr>
       <tr class="qalin ${b.sof_som < 0 ? "manfiy" : ""}"><td>Sof foyda</td><td class="son">${som(b.sof_som)}</td><td class="son">${b.summa_som ? hbFoiz(b.sof_som / b.summa_som) : ""}</td></tr>
       <tr><td>1 m² ga sof foyda</td><td class="son">${som(b.bir_m2_sof)}</td><td></td></tr>
-      <tr><td>Hayriya fondi 10% · berildi</td><td class="son">${som(b.hayriya_som)}</td><td class="son">${som(b.hayriya_berildi)}</td></tr>
     </table>
+    <h3 class="hb-sar">Hayriya fondi ${hy.yil} <small>(yil boshidan · ${hy.foiz} %)</small></h3>
+    <table class="hb-jad">
+      <tr><td>Bitgan ishlar sof foydasi (zakaz boʻyicha)</td><td class="son">${som(hy.oylar.reduce((a, o) => a + o.sof_som, 0))}</td></tr>
+      <tr class="qalin"><td>Hisoblangan${hy.jami_som < 0 ? " (yil zararda — 0)" : ""}</td><td class="son">${som(hy.hisoblangan)}</td></tr>
+      <tr><td>Berilgan (kod 40)</td><td class="son">− ${som(hy.berilgan)}</td></tr>
+      <tr class="qalin ${hy.qoldiq < 0 ? "manfiy" : ""}"><td>${hy.qoldiq < 0 ? "Ortiqcha berilgan" : "Qoldiq (berilishi kerak)"}</td><td class="son">${som(Math.abs(hy.qoldiq))}</td></tr>
+    </table>
+    ${hyOgoh ? `<p class="xira hb-izoh">${hyOgoh}</p>` : ""}
+    <p class="xira hb-izoh">Hayriya = foiz × bitgan ishlar sof foydasi (Ishlar marjasi bilan bir xil). Zararli oy keyingi foydadan ayriladi; yil zararda boʻlsa — 0. Oʻtgan oy soni kech kiritilgan yuk yoki xarajat bilan oʻzgarishi mumkin.</p>
     <h3 class="hb-sar">m²</h3>
     <table class="hb-jad"><tr class="xira"><td></td><td class="son">Shartnoma</td><td class="son">Bitgan</td></tr>${m2q}</table>
     <h3 class="hb-sar">Rasxod kodlar boʻyicha <small>(kassa, ${som(h.kassa.rasxod_jami)})</small></h3>
@@ -161,14 +172,15 @@ function hbIshxona(h, iq) {
   const v = (x) => (x ? x : "");
   const inp = (attr, val, nom) => `<label>${nom}<input ${attr} type="number" inputmode="numeric" value="${v(val)}"></label>`;
   const qisqa = STAVKA_NOMI.filter(([t]) => st[t]).map(([t, y]) => `${y} ${som(st[t].sex || 0)}`).join(", ");
-  const tarix = hbStavkaTarix ? `<h4>Stavka tarixi</h4>${hbStavkaTarix.map((x) => `<div class="hb-yoz"><span>${esc(String(x.vaqt).slice(0, 16).replace("T", " "))} · ${esc(x.ism || "")}</span><span class="xira">${STAVKA_NOMI.map(([t, y]) => `${y} ${(x.stavkalar[t] && x.stavkalar[t].sex) || 0}/${(x.stavkalar[t] && x.stavkalar[t].montaj) || 0}`).join(" · ")}</span></div>`).join("") || "<p class='xira'>yoʻq</p>"}` : "";
+  const tarix = hbStavkaTarix ? `<h4>Stavka tarixi</h4>${hbStavkaTarix.map((x) => `<div class="hb-yoz"><span>${esc(String(x.vaqt).slice(0, 16).replace("T", " "))} · ${esc(x.ism || "")}</span><span class="xira">${STAVKA_NOMI.map(([t, y]) => `${y} ${(x.stavkalar[t] && x.stavkalar[t].sex) || 0}/${(x.stavkalar[t] && x.stavkalar[t].montaj) || 0}`).join(" · ")}${Array.isArray(x.stavkalar.hayriya) && x.stavkalar.hayriya.length ? ` · hayriya ${x.stavkalar.hayriya[x.stavkalar.hayriya.length - 1].foiz} %` : ""}</span></div>`).join("") || "<p class='xira'>yoʻq</p>"}` : "";
   const stavka = `<div class="hb-stavka"><div class="hb-q2"><span class="xira">Sex, 1 m²: ${qisqa || "berilmagan"}</span>
       ${yoz ? `<button data-stavka="och" class="kichik-t">${hbStavkaOch ? "Yopish" : "⚙ Oʻzgartirish"}</button>` : ""}</div>
     ${hbStavkaOch ? `<h4>Sex (yasash), 1 m²</h4><div class="panjara ish">${STAVKA_NOMI.map(([t, y]) => inp(`data-st="${t}.sex"`, st[t] && st[t].sex, y)).join("")}</div>
       <h4>Montaj, 1 m²</h4><div class="panjara ish">${STAVKA_NOMI.map(([t, y]) => inp(`data-st="${t}.montaj"`, st[t] && st[t].montaj, y)).join("")}</div>
       <p class="xira">Stavka hamma guruh va montajchiga bir xil. Ilovada yoʻq seriya va dona — narxi zakazda yoziladi.</p>
       <h4>Marja chegarasi, % (⚠ ogohlantirish)</h4><div class="panjara ish">${inp('data-sm="btb"', mr.btb, "BTB")}${inp('data-sm="oddiy"', mr.oddiy, "Oddiy")}</div>
-      <p class="xira">Yangi stavka faqat bundan keyin bitgan ishlarga. Oldin bitgan ish oʻz stavkasida qoladi.</p>
+      <h4>Hayriya fondi, % (sof foydadan)</h4><div class="panjara ish"><label>Shu oydan<input data-hf type="number" inputmode="numeric" value="${hayriyaFoiz(st.hayriya, hbBugunOy())}"></label></div>
+      <p class="xira">Yangi stavka faqat bundan keyin bitgan ishlarga. Oldin bitgan ish oʻz stavkasida qoladi. Hayriya foizi shu oydan, oldingi oylar eski foizda.</p>
       <button data-stavka="saqla" class="tugma asosiy keng">Saqlash</button>
       <button data-stavka="tarix" class="tugma keng">Stavka tarixi</button>${tarix}` : ""}</div>`;
   return `<div class="hb-grid">${hbKarta("Ishxona qarzi", som(iq.jami), hbIkkiPul(iq), iq.jami > 0 ? "ogoh" : "")}</div>
@@ -188,11 +200,17 @@ function hbRasxod() {
 function hbOylik() {
   const yil = hbDavr.slice(0, 4);
   const oy = oylikJadval(hbMalumot, yil);
+  const hy = hayriyaYil(hbMalumot, yil);
   const jami = oy.reduce((a, x) => { for (const k in x) if (typeof x[k] === "number") a[k] = (a[k] || 0) + x[k]; return a; }, {});
   const qator = (x, nom) => `<tr><td>${nom}</td><td class="son">${x.mijozlar} / ${x.shartnoma}</td><td class="son">${som(x.summa_som)}</td><td class="son">${x.bitgan}</td><td class="son">${som(x.bitgan_som)}</td><td class="son">${son(x.bitgan_m2, 1)}</td><td class="son">${som(x.tushum_som)}</td></tr>`;
   return `<p class="xira">${yil} yil. Mijoz / shartnoma — shartnoma tuzilgan oy; bitgan — ish tugagan oy.</p>
     <div class="hb-scroll"><table class="hb-jad keng"><tr class="xira"><td>Oy</td><td class="son">Mijoz / shartn.</td><td class="son">Summa</td><td class="son">Bitgan</td><td class="son">Bitgan summa</td><td class="son">m²</td><td class="son">Tushum</td></tr>
     ${oy.map((x) => qator(x, hbOyNomi(x.oy))).join("")}${qator({ ...jami, mijozlar: hisobotTuz(hbMalumot, { davr: yil }).savdo.mijozlar }, "<b>Jami</b>")}</table></div>
+    <h3 class="hb-sar">Hayriya fondi <small>(${yil}; sof foyda × foiz)</small></h3>
+    <div class="hb-scroll"><table class="hb-jad keng"><tr class="xira"><td>Oy</td><td class="son">Sof foyda</td><td class="son">%</td><td class="son">Hayriya</td><td class="son">Berilgan</td></tr>
+    ${hy.oylar.filter((o) => o.soni || o.berilgan_som).map((o) => `<tr><td>${hbOyNomi(o.oy)}</td><td class="son">${som(o.sof_som)}</td><td class="son">${o.foiz}</td><td class="son">${som(o.hayriya_som)}</td><td class="son">${som(o.berilgan_som)}</td></tr>`).join("") || `<tr><td class="xira">yoʻq</td></tr>`}
+    <tr class="qalin"><td>Jami</td><td class="son">${som(hy.oylar.reduce((a, o) => a + o.sof_som, 0))}</td><td></td><td class="son">${som(hy.jami_som)}</td><td class="son">${som(hy.berilgan)}</td></tr>
+    ${hy.jami_som < 0 ? `<tr><td colspan="3">Yil zararda — hisoblangan</td><td class="son">0</td><td></td></tr>` : ""}</table></div>
     <h3 class="hb-sar">Seriya boʻyicha m² <small>(${yil})</small></h3>
     <table class="hb-jad"><tr class="xira"><td>Seriya</td><td class="son">Shartnoma</td><td class="son">Bitgan</td></tr>
     ${seriyaM2Jadval(hbMalumot, yil).map((x) => `<tr><td>${esc(x.nom)}</td><td class="son">${son(x.shartnoma, 2)}</td><td class="son">${son(x.bitgan, 2)}</td></tr>`).join("") || `<tr><td class="xira">yoʻq</td></tr>`}</table>`;
@@ -254,6 +272,8 @@ async function stavkaSaqla() {
   for (const [t] of STAVKA_NOMI) st[t] = { sex: 0, montaj: 0 };
   document.querySelectorAll("[data-st]").forEach((el) => { const [t, k] = el.dataset.st.split("."); st[t][k] = n(el); });
   document.querySelectorAll("[data-sm]").forEach((el) => { if (String(el.value).trim() !== "") st.marja[el.dataset.sm] = n(el); });
+  const hf = document.querySelector("[data-hf]");   // faqat oʻzgarsa (boʻsh — yuborilmaydi)
+  if (hf && String(hf.value).trim() !== "" && n(hf) !== hayriyaFoiz((hbMalumot.stavkalar || {}).hayriya, hbBugunOy())) st.hayriya = n(hf);
   try {
     await baza("stavka_yoz", { stavkalar: st });
     hbStavkaOch = false; hbStavkaTarix = null;
