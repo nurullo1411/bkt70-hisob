@@ -11,13 +11,15 @@ const zakazBazaRuxsat = (r) => {
   if (typeof bazaServerda === "function" && bazaServerda()) { const x = bsRuxsatlar(); return !!x && x.includes(r); }
   return true;
 };
+// buxgalter (summa_ozgar): server faqat summa va Exclusive/dona narxini oladi
+const zakazYuboradi = () => zakazBazaRuxsat("zakaz_yoz") || zakazBazaRuxsat("summa_ozgar");
 function zNavbat() { try { return JSON.parse(ol("zakaz_navbat") || "[]"); } catch (e) { return []; } }
 function zNavbatYoz(n) { try { localStorage.setItem("zakaz_navbat", JSON.stringify(n)); } catch (e) {} }
 let zYuborTaymer = null;
 
 // saqla("oxirgi_zakaz") → arxivga → shu yer: zakaz navbatga, 3 s dan keyin yuboriladi
 function zakazNavbatga(id) {
-  if (!bazaUlangan() || !id || !zakazBazaRuxsat("zakaz_yoz")) return;  // pulsiz rol (ishchi, nachalnik) zakazni yozmaydi
+  if (!bazaUlangan() || !id || !zakazYuboradi()) return;  // pulsiz rol (ishchi, nachalnik) zakazni yozmaydi
   const n = zNavbat();
   if (!n.includes(id)) { n.push(id); zNavbatYoz(n); }
   clearTimeout(zYuborTaymer);
@@ -29,11 +31,37 @@ function shartnomaSumma(z) {
   if (Number(s.summa) > 0) return { summa: Number(s.summa), valyuta: s.valyuta === "USD" ? "USD" : "UZS" };
   return { summa: Number(z.narx_som) || 0, valyuta: "UZS" };
 }
-// Nachalnik maydonlari: m² 5 tur (Termo — qoʻlda kiritilmasa konstruktordan), guruh, montajchi, bitish (Muddat)
-function ishMaydonlari(z) {
+// Nachalnik maydonlari (2026-12-06): m² seriya boʻyicha (ish.seriyalar [{nom, guruh, m2}]) → guruh jami (m2_termo, m2_engelberg, …), guruh, montajchi, bitish.
+// ish.seriyalar yoʻq: guruh m² qoʻlda/koʻchgan (m2_*) boʻlsa — oʻsha; boʻlmasa konstruktordan avto (seriya ramadan).
+const ISH_M2 = ["m2_termo", "m2_engelberg", "m2_pvx", "m2_aldoks", "m2_exclusive"];
+function seriyaRamadan(rama) {
+  if (typeof SERIYA_NOMI !== "undefined" && SERIYA_NOMI[rama]) return SERIYA_NOMI[rama];
+  if (typeof yangiSer === "function") { const s = yangiSer(rama); if (s && s.nomi) return s.nomi; }
+  return "";
+}
+function seriyaM2Avto(z) {
+  const u = (z.umumiy && z.umumiy.rama) || "", m = new Map();
+  for (const k of z.konstruksiyalar || []) {
+    const nom = seriyaRamadan(k.rama || u) || "Nomaʼlum seriya";
+    m.set(nom, (m.get(nom) || 0) + (Number(k.L) || 0) * (Number(k.H) || 0) / 10000 * (k.soni ?? 1));
+  }
+  return [...m].map(([nom, m2]) => ({ nom, guruh: seriyaGuruh(nom), m2: Math.round(m2 * 100) / 100 })).filter((x) => x.m2 > 0);
+}
+function ishSeriyalar(z) {
   const i = z.ish || {};
-  return { m2_termo: i.m2_termo ?? Math.round(zakazM2(z) * 100) / 100, m2_pvx: i.m2_pvx, m2_aldoks: i.m2_aldoks, m2_exclusive: i.m2_exclusive,
-    dona: i.dona, grux: i.grux || "", mantajchi: i.mantajchi || "", bitish: (z.mijoz && z.mijoz.muddat) || "" };
+  if (Array.isArray(i.seriyalar)) return { seriyalar: i.seriyalar, avto: false };
+  // 0008 dan oldingi telefon: avto Termo m² (= konstruktor yuzasi) belgisiz yuborilgan — avto deb olinadi
+  const eskiAvto = (z.konstruksiyalar || []).length && ISH_M2.every((k) => k === "m2_termo" || !Number(i[k])) && Math.abs(Number(i.m2_termo) - zakazM2(z)) < 0.01;
+  if (!eskiAvto && ISH_M2.some((k) => i[k] != null)) return { seriyalar: null, avto: false };
+  return { seriyalar: seriyaM2Avto(z), avto: true };
+}
+function ishMaydonlari(z) {
+  const i = z.ish || {}, s = ishSeriyalar(z);
+  const r = { dona: i.dona, grux: i.grux || "", mantajchi: i.mantajchi || "", bitish: (z.mijoz && z.mijoz.muddat) || "" };
+  for (const k of ["exclusive_sex", "exclusive_montaj", "dona_sex", "dona_montaj"]) r[k] = i[k];
+  if (s.seriyalar) { Object.assign(r, Object.fromEntries(ISH_M2.map((k) => [k, 0])), guruhM2(s.seriyalar)); r.seriyalar = s.seriyalar; if (s.avto) r.m2_avto = true; }
+  else for (const k of ISH_M2) r[k] = i[k];
+  return r;
 }
 function zakazM2(z) {
   return (z.konstruksiyalar || []).reduce((a, k) => a + (Number(k.L) || 0) * (Number(k.H) || 0) / 10000 * (k.soni ?? 1), 0);
@@ -41,7 +69,7 @@ function zakazM2(z) {
 
 let zYuborilmoqda = false;
 async function zakazlarniYubor() {
-  if (zYuborilmoqda || !zakazBazaRuxsat("zakaz_yoz")) return;
+  if (zYuborilmoqda || !zakazYuboradi()) return;
   zYuborilmoqda = true;
   try {
     for (const id of zNavbat()) {
@@ -154,6 +182,11 @@ async function holatniOzgartir(id, yangi) {
     return;
   }
   if (yangi === "shartnoma" && !(shartnomaSumma(z).summa > 0)) { holat("Avval shartnoma summasini kiriting"); return; }
+  // Seriya boʻyicha m² (yoki dona) majburiy — yil oxirida qaysi seriyadan necha m² (foydalanuvchi, 2026-12-06)
+  if (yangi === "shartnoma" && holatOl(z) === "hisoblangan") {
+    const im = ishMaydonlari(z);
+    if (!(ishJamiM2(im) > 0 || Number(im.dona) > 0)) { holat("Seriya va m² ni kiriting (Ish boʻlimida)"); return; }
+  }
   const mz = muzlatHolatda(z, yangi);  // shartnoma narxi (foydalanuvchi, 2026-11-30) — holatdan oldin bazaga
   if (!mz) { holat("Holat oʻzgarmadi: narx yuklanmagan — shartnoma narxini muzlatib boʻlmaydi"); return; }
   if (!bazaUlangan()) { zakazgaYoz(id, { holat: yangi, ...mz }); if (zakaz && zakaz.id === id) hisobla(); return; }

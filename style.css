@@ -713,7 +713,14 @@ button.plitka { font: inherit; font-size: 14px; font-weight: 600; }
 .hb-yoz b { white-space: nowrap; }
 .kassa-amal { grid-template-columns: repeat(4, 1fr); } .kassa-amal .tugma { font-size: 13px; }
 .kassa-h.yuk { border-left-color: var(--urgu); }
-.panjara.ish { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.panjara.ish { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.ish-ser-bosh { font-size: 12px; color: var(--xira); margin-bottom: 4px; }
+.ish-ser-qator { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.5fr) minmax(0, 0.9fr) auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+.ish-ser-qator input, .ish-ser-qator select { min-width: 0; font: inherit; color: var(--matn); background: var(--fon); border: 1px solid var(--chiziq); border-radius: 8px; padding: 8px; }
+.ish-ser-qator input[readonly] { background: transparent; border-color: transparent; padding-left: 0; }
+.ish-ser .tugmalar { margin-top: 2px; }
+.sh-marja { margin: 6px 0 0; font-size: 14px; }
+.sh-marja.ogoh { color: var(--qizil, #c62828); }
 .panjara.ish label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--xira); }
 
 .hb-q.ichki { margin-left: 14px; border-left: 3px solid var(--chiziq); }

@@ -57,6 +57,7 @@ function hbUmumiy() {
       ${hbKarta("Kassa (hozir)", som(kassaJami), `AKFA kursi ${h.kurs || "—"}`)}
       ${hbKarta("Bizdan qarzdorlar", som(mijozQarzi(h).jami), hbIkkiPul(mijozQarzi(h)), "ogoh")}
       ${hbKarta("Ishxona qarzi", som(ishxonaQarzi(h).jami), hbIkkiPul(ishxonaQarzi(h)), ishxonaQarzi(h).jami > 0 ? "ogoh" : "")}
+      ${hbKarta("Past marja ⚠", `${b.ogoh_soni} <small>/ ${b.soni} ta bitgan</small>`, `chegara BTB ${b.chegara.btb} % · oddiy ${b.chegara.oddiy} % — Ishlar`, b.ogoh_soni ? "ogoh" : "")}
     </div>
     <h3 class="hb-sar">Bitgan ishlar <small>(tugagan oyi boʻyicha · ${b.soni} ta)</small></h3>
     <table class="hb-jad">
@@ -79,7 +80,8 @@ function hbUmumiy() {
 
 // Qarzdorlar (foydalanuvchi, 2026-11-08): 2 tur — Ishxona qarzi (biz: Akfa 1, Akfa 2, oyna, xodimlar) va Mijozlar qarzi (BTB usta boʻyicha, BTC ID boʻyicha)
 let hbQarzTur = "mijoz", hbStavkaOch = false;
-const STAVKA_NOMI = [["termo", "Termo m²"], ["pvx", "PVX m²"], ["aldoks", "Aldoks m²"], ["exclusive", "Exclusive m²"], ["dona", "Dona"]];
+const STAVKA_NOMI = [["termo", "Termo"], ["engelberg", "Engelberg"], ["pvx", "PVX"], ["aldoks", "Aldoks"]];
+let hbStavkaTarix = null;
 const hbYozuv = (sana, chap, pul) => `<div><span>${esc(sana)} · ${chap}</span><span>${pul}</span></div>`;
 const hbKassaNomi = (k) => esc(k === "eski" ? "Registratsiya" : KASSA_NOMLAR[k] ? KASSA_NOMLAR[k][0] : k);
 function ishxonaQarzi(h) {
@@ -155,15 +157,24 @@ function hbIshxona(h, iq) {
     `<div class="qalin"><span>Hisoblandi ${som(g.hisoblandi)}</span><span>Toʻlandi ${som(g.tolandi)}</span></div>
      <b>Bitgan ishlar</b>${g.ishlar.map((i) => hbYozuv("ID " + i.id, esc(i.mijoz || ""), som(i.haq))).join("") || "<div class='xira'>yoʻq</div>"}
      <b>Toʻlovlar (kod 8)</b>${g.tolovlar.map((x) => hbYozuv(x.sana, hbKassaNomi(x.kassa), hbPul(-x.summa, x.valyuta))).join("") || "<div class='xira'>yoʻq</div>"}`)).join("");
-  const st = hbMalumot.stavkalar || {};
-  const stavka = `<div class="hb-stavka"><div class="hb-q2"><span class="xira">1 m² haqi: ${STAVKA_NOMI.filter(([t]) => st[t]).map(([t, y]) => `${y.replace(" m²", "")} sex ${som(st[t].sex || 0)}, montaj ${som(st[t].montaj || 0)}`).join("; ") || "berilmagan"}</span>
+  const st = hbMalumot.stavkalar || {}, mj = st.montajchi || {}, mr = { btb: 15, oddiy: 25, ...(st.marja || {}) };
+  const v = (x) => (x ? x : "");
+  const inp = (attr, val, nom) => `<label>${nom}<input ${attr} type="number" inputmode="numeric" value="${v(val)}"></label>`;
+  const qisqa = STAVKA_NOMI.filter(([t]) => st[t]).map(([t, y]) => `${y} ${som(st[t].sex || 0)}`).join(", ");
+  const tarix = hbStavkaTarix ? `<h4>Stavka tarixi</h4>${hbStavkaTarix.map((x) => `<div class="hb-yoz"><span>${esc(String(x.vaqt).slice(0, 16).replace("T", " "))} · ${esc(x.ism || "")}</span><span class="xira">${STAVKA_NOMI.map(([t, y]) => `${y} ${(x.stavkalar[t] && x.stavkalar[t].sex) || 0}/${(x.stavkalar[t] && x.stavkalar[t].montaj) || 0}`).join(" · ")}${Object.entries(x.stavkalar.montajchi || {}).map(([n, m]) => ` · ${esc(n)}: ${STAVKA_NOMI.map(([t]) => m[t] ?? "—").join("/")}`).join("")}</span></div>`).join("") || "<p class='xira'>yoʻq</p>"}` : "";
+  const stavka = `<div class="hb-stavka"><div class="hb-q2"><span class="xira">Sex, 1 m²: ${qisqa || "berilmagan"}</span>
       ${yoz ? `<button data-stavka="och" class="kichik-t">${hbStavkaOch ? "Yopish" : "⚙ Oʻzgartirish"}</button>` : ""}</div>
-    ${hbStavkaOch ? `<div class="panjara ish">${STAVKA_NOMI.map(([t, y]) => `<label>${y} · sex<input data-st="${t}.sex" type="number" inputmode="numeric" value="${(st[t] && st[t].sex) || ""}"></label><label>${y} · montaj<input data-st="${t}.montaj" type="number" inputmode="numeric" value="${(st[t] && st[t].montaj) || ""}"></label>`).join("")}</div>
+    ${hbStavkaOch ? `<h4>Sex (yasash), 1 m²</h4><div class="panjara ish">${STAVKA_NOMI.map(([t, y]) => inp(`data-st="${t}.sex"`, st[t] && st[t].sex, y)).join("")}</div>
+      <h4>Montaj, 1 m² — umumiy</h4><div class="panjara ish">${STAVKA_NOMI.map(([t, y]) => inp(`data-st="${t}.montaj"`, st[t] && st[t].montaj, y)).join("")}</div>
+      ${MANTAJCHILAR.map((n) => `<h4>${n}</h4><div class="panjara ish">${STAVKA_NOMI.map(([t, y]) => inp(`data-stm="${n}|${t}"`, mj[n] && mj[n][t], y)).join("")}</div>`).join("")}
+      <p class="xira">Montajchi stavkasi boʻsh boʻlsa — umumiy. Exclusive va dona narxi zakazda yoziladi (Exclusive montaji yozilmasa — montajchining Termo stavkasi).</p>
+      <h4>Marja chegarasi, % (⚠ ogohlantirish)</h4><div class="panjara ish">${inp('data-sm="btb"', mr.btb, "BTB")}${inp('data-sm="oddiy"', mr.oddiy, "Oddiy")}</div>
       <p class="xira">Yangi stavka faqat bundan keyin bitgan ishlarga. Oldin bitgan ish oʻz stavkasida qoladi.</p>
-      <button data-stavka="saqla" class="tugma asosiy keng">Saqlash</button>` : ""}</div>`;
+      <button data-stavka="saqla" class="tugma asosiy keng">Saqlash</button>
+      <button data-stavka="tarix" class="tugma keng">Stavka tarixi</button>${tarix}` : ""}</div>`;
   return `<div class="hb-grid">${hbKarta("Ishxona qarzi", som(iq.jami), hbIkkiPul(iq), iq.jami > 0 ? "ogoh" : "")}</div>
     <h3 class="hb-sar">Yetkazib beruvchilar</h3>${yetkazuvchi}
-    <h3 class="hb-sar">Xodimlar <small>(bitgan ish m² × stavka − kod 8)</small></h3>${stavka}${xodim || '<p class="xira">Hali bitgan ish yoʻq.</p>'}`;
+    <h3 class="hb-sar">Xodimlar <small>(bitgan ish m² × stavka; eski zakaz — Nachalnik summasi; − kod 8)</small></h3>${stavka}${xodim || '<p class="xira">Hali bitgan ish yoʻq.</p>'}`;
 }
 
 function hbRasxod() {
@@ -182,7 +193,10 @@ function hbOylik() {
   const qator = (x, nom) => `<tr><td>${nom}</td><td class="son">${x.mijozlar} / ${x.shartnoma}</td><td class="son">${som(x.summa_som)}</td><td class="son">${x.bitgan}</td><td class="son">${som(x.bitgan_som)}</td><td class="son">${son(x.bitgan_m2, 1)}</td><td class="son">${som(x.tushum_som)}</td></tr>`;
   return `<p class="xira">${yil} yil. Mijoz / shartnoma — shartnoma tuzilgan oy; bitgan — ish tugagan oy.</p>
     <div class="hb-scroll"><table class="hb-jad keng"><tr class="xira"><td>Oy</td><td class="son">Mijoz / shartn.</td><td class="son">Summa</td><td class="son">Bitgan</td><td class="son">Bitgan summa</td><td class="son">m²</td><td class="son">Tushum</td></tr>
-    ${oy.map((x) => qator(x, hbOyNomi(x.oy))).join("")}${qator({ ...jami, mijozlar: hisobotTuz(hbMalumot, { davr: yil }).savdo.mijozlar }, "<b>Jami</b>")}</table></div>`;
+    ${oy.map((x) => qator(x, hbOyNomi(x.oy))).join("")}${qator({ ...jami, mijozlar: hisobotTuz(hbMalumot, { davr: yil }).savdo.mijozlar }, "<b>Jami</b>")}</table></div>
+    <h3 class="hb-sar">Seriya boʻyicha m² <small>(${yil})</small></h3>
+    <table class="hb-jad"><tr class="xira"><td>Seriya</td><td class="son">Shartnoma</td><td class="son">Bitgan</td></tr>
+    ${seriyaM2Jadval(hbMalumot, yil).map((x) => `<tr><td>${esc(x.nom)}${x.guruh ? "" : " ⚠"}</td><td class="son">${son(x.shartnoma, 2)}</td><td class="son">${son(x.bitgan, 2)}</td></tr>`).join("") || `<tr><td class="xira">yoʻq</td></tr>`}</table>`;
 }
 
 function hbIshlar() {
@@ -192,13 +206,24 @@ function hbIshlar() {
   const bugun = new Date().toISOString().slice(0, 10);
   const q = (z, kim) => `<tr class="${z.bitish && z.bitish < bugun ? "kechikdi" : ""}"><td><b class="id-teg">${z.id}</b></td><td>${esc(z.mijoz || "—")}<br><span class="xira">${esc(holatNomi(z.holat))}</span></td><td>${esc(z.bitish || "—")}</td><td>${esc(z[kim] || "—")}</td></tr>`;
   const oy = hisobotTuz(hbMalumot, { davr: new Date().toISOString().slice(0, 7) }).bitgan;
+  const hd = hisobotTuz(hbMalumot, { davr: hbDavr });
+  const mz = hd.zakazlar.filter((z) => z.marja).sort((a, c) => (a.marja.marja ?? 9) - (c.marja.marja ?? 9));
+  const mq = (z) => {
+    const m = z.marja, k = "m:" + z.id, och = hbOchiq === k;
+    return `<div class="hb-q" data-qoch="${k}"><div class="hb-q1"><b class="id-teg">${z.id}</b> <b>${esc(z.mijoz || "—")}</b>${z.btb ? ' <span class="teg-btb">BTB</span>' : ""}<span class="xira"> · ${esc(z.tugadi_sana)}</span></div>
+      <div class="hb-q2"><span>${som(m.shartnoma_som)}</span><span>sof ${som(m.sof_som)}</span><b class="${m.ogoh ? "qarz" : ""}">${m.ogoh ? "⚠ " : ""}${m.marja == null ? "—" : hbFoiz(m.marja)}</b></div>
+      ${och ? `<div class="hb-tarix">${[["Material (yuk + kod 1)", "− " + som(m.material_som)], ["Xodim haqi", "− " + som(m.xodim_som)],
+        ["Korxona (m² × 12 oy stavka)", m.taxminiy ? "maʼlumot yoʻq" : "− " + som(m.korxona_som)], ["Chegara", m.chegara + " %"]].map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join("")}${m.xodim_ogoh.length ? `<div class="ogoh">⚠ ${esc(m.xodim_ogoh.join("; "))}</div>` : ""}</div>` : ""}</div>`;
+  };
   return `<h3 class="hb-sar">Ishlab chiqarish <small>(${sex.length})</small></h3>
     <table class="hb-jad"><tr class="xira"><td>ID</td><td>Mijoz</td><td>Bitish</td><td>Guruh</td></tr>${sex.map((z) => q(z, "grux")).join("")}</table>
     <h3 class="hb-sar">Ustanovka <small>(${montaj.length})</small></h3>
     <table class="hb-jad"><tr class="xira"><td>ID</td><td>Mijoz</td><td>Bitish</td><td>Montajchi</td></tr>${montaj.map((z) => q(z, "mantajchi")).join("")}</table>
     <h3 class="hb-sar">Shu oy bitgan m²</h3>
     <table class="hb-jad">${M2_TURLARI.map(([k, y]) => `<tr><td>${y}</td><td class="son">${son(oy.m2[k], 2)}</td></tr>`).join("")}</table>
-    <p class="xira hb-izoh">Bitish sanasi oʻtgan ishlar qizil. Guruh va montajchi zakazning Hisob tabida tanlanadi.</p>`;
+    <h3 class="hb-sar">Bitgan ishlar marjasi <small>(${mz.length} ta · ⚠ ${hd.bitgan.ogoh_soni})</small></h3>${hbDavrTanlov()}
+    ${mz.map(mq).join("") || '<p class="xira">Bu davrda bitgan ish yoʻq.</p>'}
+    <p class="xira hb-izoh">Bitish sanasi oʻtgan ishlar qizil. Guruh va montajchi zakazning Hisob tabida tanlanadi. Zakaz sof foydasi = shartnoma − material − xodim haqi − m² × korxona stavkasi (oxirgi 12 oy korxona rasxodi ÷ bitgan m²); Umumiy tabdagi sof foyda kassa boʻyicha — teng boʻlmaydi.</p>`;
 }
 
 document.addEventListener("click", (e) => {
@@ -211,6 +236,7 @@ document.addEventListener("click", (e) => {
   else if (t.dataset.qtur) { hbQarzTur = t.dataset.qtur; hbOchiq = null; }
   else if (t.dataset.stavka === "och") hbStavkaOch = !hbStavkaOch;
   else if (t.dataset.stavka === "saqla") { stavkaSaqla(); return; }
+  else if (t.dataset.stavka === "tarix") { stavkaTarixOl(); return; }
   else if (t.dataset.rkod) hbRasxodKod = hbRasxodKod === t.dataset.rkod ? null : t.dataset.rkod;
   hbChiz();
 });
@@ -224,15 +250,23 @@ function zakazRoyxatHtml() {
 }
 
 async function stavkaSaqla() {
-  const st = {};
-  document.querySelectorAll("[data-st]").forEach((el) => {
-    const [t, k] = el.dataset.st.split("."), v = Number(String(el.value).replace(",", ".")) || 0;
-    if (v) (st[t] = st[t] || {})[k] = v;
+  const st = { montajchi: {}, marja: {} };
+  const n = (el) => Number(String(el.value).replace(",", ".")) || 0;
+  for (const [t] of STAVKA_NOMI) st[t] = { sex: 0, montaj: 0 };
+  document.querySelectorAll("[data-st]").forEach((el) => { const [t, k] = el.dataset.st.split("."); st[t][k] = n(el); });
+  document.querySelectorAll("[data-stm]").forEach((el) => {
+    const [m, t] = el.dataset.stm.split("|");
+    if (String(el.value).trim() !== "") (st.montajchi[m] = st.montajchi[m] || {})[t] = n(el);
   });
+  document.querySelectorAll("[data-sm]").forEach((el) => { if (String(el.value).trim() !== "") st.marja[el.dataset.sm] = n(el); });
   try {
     await baza("stavka_yoz", { stavkalar: st });
-    hbStavkaOch = false;
+    hbStavkaOch = false; hbStavkaTarix = null;
     kXabar("Stavka saqlandi");
     await hisobotYangila();
   } catch (e) { kXabar("Saqlanmadi: " + e.message); }
+}
+async function stavkaTarixOl() {
+  try { hbStavkaTarix = await baza("stavka_tarix"); hbChiz(); }
+  catch (e) { kXabar("Tarix olinmadi: " + (/Nomaʼlum|amal/.test(e.message) ? "faqat server rejimida" : e.message)); }
 }

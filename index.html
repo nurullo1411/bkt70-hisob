@@ -2,14 +2,14 @@
 <html lang="uz">
 <head>
 <meta charset="utf-8">
-<meta name="ilova-versiya" content="2026-12-06 · 8c9d8b31">
+<meta name="ilova-versiya" content="2026-12-06 · bda5c5d7">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d47a1">
 <title>BKT 70 hisob</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=8c9d8b31">
+<link rel="stylesheet" href="style.css?v=bda5c5d7">
 </head>
 <body>
 <header>
@@ -151,15 +151,19 @@
         <div class="seg sh-valyuta"><button data-shv="UZS">soʻm</button><button data-shv="USD">$</button></div></div>
       <div class="seg sh-montaj"><button data-montaj="1">Montaj bilan</button><button data-montaj="0">Montajsiz</button></div>
       <p id="sh-holat" class="sh-holat"></p>
+      <p id="sh-marja" class="sh-marja" hidden></p>
       <div class="sarlavha-kichik">Ish (Nachalnik)</div>
+      <div id="ish-seriyalar" class="ish-ser"></div>
       <div class="panjara ish">
-        <label>Termo m²<input id="ish-termo" data-ish="m2_termo" type="number" inputmode="decimal" step="any"></label>
-        <label>PVX m²<input data-ish="m2_pvx" type="number" inputmode="decimal" step="any"></label>
-        <label>Aldoks m²<input data-ish="m2_aldoks" type="number" inputmode="decimal" step="any"></label>
-        <label>Exclusive m²<input data-ish="m2_exclusive" type="number" inputmode="decimal" step="any"></label>
         <label>Dona<input data-ish="dona" type="number" inputmode="numeric" step="1"></label>
         <label>Sex guruhi<select data-ish="grux"><option value="">—</option><option>Grux 1</option><option>Grux 2</option><option>Grux 3</option><option>Grux 4</option><option>Grux 5</option><option>Grux 6</option></select></label>
         <label>Montajchi<select data-ish="mantajchi"><option value="">—</option><option>Mantaj 1</option><option>Mantaj 2</option><option>Mantaj 3</option><option>Mantaj 4</option></select></label>
+      </div>
+      <div id="ish-narx" class="panjara ish">
+        <label>Exclusive sex, 1 m²<input data-ish="exclusive_sex" type="number" inputmode="decimal" step="any"></label>
+        <label>Exclusive montaj, 1 m²<input data-ish="exclusive_montaj" type="number" inputmode="decimal" step="any" placeholder="Termo stavkasi"></label>
+        <label>Dona sex, 1 dona<input data-ish="dona_sex" type="number" inputmode="decimal" step="any"></label>
+        <label>Dona montaj, 1 dona<input data-ish="dona_montaj" type="number" inputmode="decimal" step="any"></label>
       </div>
       <p class="xira">Bitish sanasi — Buyurtmachidagi "Muddat".</p>
       <div id="holatlar"></div>
@@ -350,21 +354,21 @@
   </div>
 </div>
 
-<script src="ranglar.js?v=8c9d8b31"></script>
-<script src="kesish_karta.js?v=8c9d8b31"></script>
-<script src="diller_tahrir.js?v=8c9d8b31"></script>
-<script src="app.js?v=8c9d8b31"></script>
-<script src="qalam.js?v=8c9d8b31"></script>
-<script src="fasonlar.js?v=8c9d8b31"></script>
-<script src="konstruktor.js?v=8c9d8b31"></script>
-<script src="kassa.js?v=8c9d8b31"></script>
-<script src="zakaz_baza.js?v=8c9d8b31"></script>
-<script src="hisobot.js?v=8c9d8b31"></script>
-<script src="hisobot_ekran.js?v=8c9d8b31"></script>
-<script src="katalog.js?v=8c9d8b31"></script>
-<script src="xlsx.js?v=8c9d8b31"></script>
-<script src="server.js?v=8c9d8b31"></script>
-<script src="baza_server.js?v=8c9d8b31"></script>
-<script src="sklad.js?v=8c9d8b31"></script>
+<script src="ranglar.js?v=bda5c5d7"></script>
+<script src="kesish_karta.js?v=bda5c5d7"></script>
+<script src="diller_tahrir.js?v=bda5c5d7"></script>
+<script src="app.js?v=bda5c5d7"></script>
+<script src="qalam.js?v=bda5c5d7"></script>
+<script src="fasonlar.js?v=bda5c5d7"></script>
+<script src="konstruktor.js?v=bda5c5d7"></script>
+<script src="kassa.js?v=bda5c5d7"></script>
+<script src="zakaz_baza.js?v=bda5c5d7"></script>
+<script src="hisobot.js?v=bda5c5d7"></script>
+<script src="hisobot_ekran.js?v=bda5c5d7"></script>
+<script src="katalog.js?v=bda5c5d7"></script>
+<script src="xlsx.js?v=bda5c5d7"></script>
+<script src="server.js?v=bda5c5d7"></script>
+<script src="baza_server.js?v=bda5c5d7"></script>
+<script src="sklad.js?v=bda5c5d7"></script>
 </body>
 </html>

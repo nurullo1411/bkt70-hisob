@@ -774,7 +774,8 @@ function hisobKitobniChiz() {
   $("m-btb").checked = !!(zakaz.mijoz && zakaz.mijoz.btb);
   const ish = zakaz.ish || {};
   document.querySelectorAll("[data-ish]").forEach((el) => { if (document.activeElement !== el) el.value = ish[el.dataset.ish] ?? ""; });
-  $("ish-termo").placeholder = son(zakazM2(zakaz), 2) + " (avto)";
+  ishSeriyaChiz(); shMarjaChiz();
+  $("ish-narx").hidden = bazaUlangan() && !zakazBazaRuxsat("summa_ozgar");  // Exclusive/dona narxi — ega va buxgalter (0008)
   const korsat = (s) => (s ? (v === "usd" ? Math.round(s / kurs * 100) / 100 : s) : "");
   if (document.activeElement !== $("hk-chegirma")) $("hk-chegirma").value = korsat(h.chegirma_som);
   if (document.activeElement !== $("hk-avans")) $("hk-avans").value = korsat(h.avans_som);
@@ -1435,12 +1436,93 @@ document.querySelectorAll("[data-montaj]").forEach((b) => b.addEventListener("cl
   zakaz.montaj = yangi;
   saqla("oxirgi_zakaz", JSON.stringify(zakaz)); hisobKitobniChiz();
 }));
+// ---------- Ish: seriya boʻyicha m² (foydalanuvchi, 2026-12-06) ----------
+// Avto — konstruktordan; tahrirlansa ish.seriyalar ga yoziladi. Ilovada yoʻq seriya qoʻlda (nomi, guruhi) — nomi keyingi safar roʻyxatda.
+function seriyaQolda() { try { return JSON.parse(ol("seriya_qolda") || "{}"); } catch (e) { return {}; } }
+function ishSeriyaRoy() {
+  const s = ishSeriyalar(zakaz), i = zakaz.ish || {};
+  if (s.seriyalar) return s;
+  // koʻchgan zakaz: Nachalnik guruh m² i guruh nomi bilan
+  return { seriyalar: ISH_M2.filter((k) => Number(i[k]) > 0).map((k) => ({ nom: GURUHLAR[k.slice(3)], guruh: k.slice(3), m2: Number(i[k]) })), avto: false };
+}
+function ishSeriyaChiz() {
+  const box = $("ish-seriyalar");
+  if (!box || box.contains(document.activeElement)) return;
+  const s = ishSeriyaRoy(), q = seriyaQolda();
+  const opt = (g) => `<option value="">guruh?</option>` + Object.entries(GURUHLAR).map(([k, n]) => `<option value="${k}"${k === g ? " selected" : ""}>${n}</option>`).join("");
+  const nomlar = [...new Set([...Object.keys(SERIYA_GURUH), ...Object.keys(q), "Exclusive"])];
+  box.innerHTML = `<div class="ish-ser-bosh">Seriya boʻyicha m²${s.avto ? " · konstruktordan" : ""}</div>` +
+    s.seriyalar.map((x, i) => {
+      const bil = !!SERIYA_GURUH[x.nom];
+      return `<div class="ish-ser-qator" data-sq="${i}"><input data-sqk="nom" value="${esc(x.nom)}" list="seriya-nomlari" placeholder="Seriya"${bil ? " readonly" : ""}>` +
+        `<select data-sqk="guruh"${bil ? " disabled" : ""}>${opt(x.guruh)}</select>` +
+        `<input data-sqk="m2" type="number" inputmode="decimal" step="any" value="${x.m2 ?? ""}" placeholder="m²"><button class="tugma kichik" data-sq-ochir="${i}" aria-label="Oʻchirish">✕</button></div>`;
+    }).join("") +
+    `<datalist id="seriya-nomlari">${nomlar.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>` +
+    `<div class="tugmalar"><button class="tugma kichik" data-sq-qosh>+ Seriya</button>${s.avto ? "" : `<button class="tugma kichik" data-sq-avto>↺ Konstruktordan</button>`}</div>` +
+    (s.seriyalar.some((x) => !x.guruh) ? `<p class="ogoh">⚠ Guruhi tanlanmagan seriya — xodim haqi va marja hisoblanmaydi</p>` : "");
+}
+function ishSeriyaOl() {
+  return [...document.querySelectorAll("#ish-seriyalar [data-sq]")].map((r) => {
+    const nom = r.querySelector('[data-sqk="nom"]').value.trim(), g = r.querySelector('[data-sqk="guruh"]').value;
+    return { nom, guruh: seriyaGuruh(nom) || g || seriyaQolda()[nom] || null, m2: Number(String(r.querySelector('[data-sqk="m2"]').value).replace(",", ".")) || 0 };
+  });
+}
+function ishSeriyaYoz(roy) {
+  zakaz.ish = zakaz.ish || {};
+  for (const k of [...ISH_M2, "m2_avto"]) delete zakaz.ish[k];
+  if (roy === null) delete zakaz.ish.seriyalar; else zakaz.ish.seriyalar = roy;
+  const q = seriyaQolda();
+  let yangi = false;
+  for (const x of roy || []) if (x.nom && x.guruh && !SERIYA_GURUH[x.nom] && q[x.nom] !== x.guruh) { q[x.nom] = x.guruh; yangi = true; }
+  if (yangi) try { localStorage.setItem("seriya_qolda", JSON.stringify(q)); } catch (e) {}
+  saqla("oxirgi_zakaz", JSON.stringify(zakaz)); shMarjaChiz();
+}
+$("ish-seriyalar").addEventListener("change", (e) => {
+  if (!e.target.dataset.sqk) return;
+  const roy = ishSeriyaOl();
+  ishSeriyaYoz(roy);
+  if (e.target.dataset.sqk === "nom") { document.activeElement.blur(); ishSeriyaChiz(); }
+});
+$("ish-seriyalar").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.sqQosh !== undefined) { ishSeriyaYoz([...ishSeriyaRoy().seriyalar, { nom: "", guruh: null, m2: 0 }]); }
+  else if (b.dataset.sqAvto !== undefined) ishSeriyaYoz(null);
+  else if (b.dataset.sqOchir !== undefined) { const r = ishSeriyaRoy().seriyalar.slice(); r.splice(Number(b.dataset.sqOchir), 1); ishSeriyaYoz(r); }
+  else return;
+  b.blur(); ishSeriyaChiz();
+});
+
+// Taxminiy marja (shartnoma summasi yonida): narx qoʻyuvchi rol (zakaz_pul), server rejimida. marja_sozlama 10 daqiqa keshda; rol oʻzgarsa — tozalanadi
+let msKesh = null, msVaqt = 0, msRol = "", msYukl = false;
+function shMarjaChiz() {
+  const el = $("sh-marja");
+  const kor = !!zakaz && typeof bazaServerda === "function" && bazaServerda() && zakazBazaRuxsat("zakaz_pul");
+  el.hidden = !kor;
+  if (!kor) return;
+  const rol = JSON.stringify(bsRuxsatlar() || []);
+  if (rol !== msRol) { msKesh = null; msRol = rol; }
+  if ((!msKesh || Date.now() - msVaqt > 600000) && !msYukl) {
+    msYukl = true;
+    baza("marja_sozlama").then((r) => { msKesh = r; msVaqt = Date.now(); shMarjaChiz(); }).catch(() => {}).finally(() => { msYukl = false; });
+  }
+  if (!msKesh) { el.textContent = ""; return; }
+  const sh = shartnomaSumma(zakaz), k = Number(ol("kurs")) || (natija && natija.kurs) || 0;
+  const t = taxminiyMarja({ ...ishMaydonlari(zakaz), shartnoma_som: sh.valyuta === "USD" ? sh.summa * k : sh.summa,
+    material_som: (natija && natija.jami_som) || 0, btb: !!(zakaz.mijoz && zakaz.mijoz.btb) }, msKesh);
+  if (t.marja == null) { el.textContent = ""; return; }
+  el.innerHTML = `${t.ogoh ? "⚠ " : ""}Taxminiy marja <b>${(t.marja * 100).toFixed(1).replace(".", ",")} %</b> (chegara ${t.chegara} %) · sof ${som(t.sof_som)}` +
+    `<br><span class="xira">material — tannarx · xodim haqi ${som(t.xodim_som)} · korxona ${t.taxminiy ? "hali maʼlumot yoʻq" : som(t.korxona_som)}</span>`;
+  el.classList.toggle("ogoh", t.ogoh);
+}
+
 document.querySelectorAll("[data-ish]").forEach((el) => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => {
   zakaz.ish = zakaz.ish || {};
   const k = el.dataset.ish, v = el.value.trim();
   if (!v) delete zakaz.ish[k];
   else zakaz.ish[k] = el.tagName === "SELECT" ? v : Number(v.replace(",", "."));
-  saqla("oxirgi_zakaz", JSON.stringify(zakaz));
+  saqla("oxirgi_zakaz", JSON.stringify(zakaz)); shMarjaChiz();
 }));
 $("m-btb").addEventListener("change", () => {
   zakaz.mijoz = zakaz.mijoz || {};

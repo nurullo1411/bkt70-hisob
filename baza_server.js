@@ -32,7 +32,17 @@ function bsYuk(y) {
 // Zakaz → Baza zakazJavob shakli (zakaz_baza.js bazadanQoy shuni kutadi). Pulsiz rolda summa, tolangan yoʻq.
 function bsZakazJavob(z) {
   return { uid: z.uid, id: z.raqam ?? null, holat: z.holat, versiya: z.versiya, yangilangan: z.yangilangan, summa: Number(z.summa) || 0,
-    valyuta: z.valyuta || "UZS", montaj: z.montaj !== false, zakaz: z.malumot || null, ...(z.tolangan !== undefined ? { tolangan: Number(z.tolangan) || 0 } : {}) };
+    valyuta: z.valyuta || "UZS", montaj: z.montaj !== false, zakaz: bsMalumotIsh(z), ...(z.tolangan !== undefined ? { tolangan: Number(z.tolangan) || 0 } : {}) };
+}
+// Server ish → telefon zakazi (z.ish): koʻchgan zakazda m² Nachalnik dan — telefon avto bilan ustidan yozmasin (0008).
+// Avto m² (m2_avto) olinmaydi — konstruktordan qayta hisoblanadi.
+const BS_M2 = ["m2_termo", "m2_engelberg", "m2_pvx", "m2_aldoks", "m2_exclusive", "seriyalar", "m2_avto"];
+function bsMalumotIsh(z) {
+  if (!z.malumot) return null;
+  const si = z.ish && typeof z.ish === "object" ? { ...z.ish } : {};
+  if (si.m2_avto) for (const k of BS_M2) delete si[k];
+  if (!Object.keys(si).length) return z.malumot;
+  return { ...z.malumot, ish: { ...(z.malumot.ish || {}), ...si } };
 }
 // Hisobot uchun zakaz qatori (Baza hisobotMalumot shakli). Mijoz: mijozlar jadvali (koʻchgan BTB) yoki zakaz JSON.
 function bsHisobotZakaz(z, mijozlar) {
@@ -42,6 +52,8 @@ function bsHisobotZakaz(z, mijozlar) {
     valyuta: z.valyuta || "UZS", kurs: bsSon(z.kurs), m2: bsSon(z.m2), mijoz: (m && m.ism) || zm.ism || "", telefon: (m && m.telefon) || zm.telefon || "",
     btb: !!((m && m.btb) || zm.btb), izoh: i.izoh || "", m2_termo: bsSon(i.m2_termo), m2_pvx: bsSon(i.m2_pvx), m2_aldoks: bsSon(i.m2_aldoks),
     m2_exclusive: bsSon(i.m2_exclusive), dona: bsSon(i.dona), bitish: i.bitish || "", grux: i.grux || "", mantajchi: i.mantajchi || "",
+    m2_engelberg: bsSon(i.m2_engelberg), seriyalar: Array.isArray(i.seriyalar) ? i.seriyalar : [], nachalnik_haq: i.nachalnik_haq || null,
+    exclusive_sex: i.exclusive_sex ?? null, exclusive_montaj: i.exclusive_montaj ?? null, dona_sex: i.dona_sex ?? null, dona_montaj: i.dona_montaj ?? null,
     shartnoma_sana: z.shartnoma_sana || "", tugadi_sana: z.tugadi_sana || "", sex_stavka: st(z.sex_stavka), montaj_stavka: st(z.montaj_stavka),
     ochirilgan: !!z.ochirilgan };
 }
@@ -72,10 +84,18 @@ function bsYukYozuv(y, raqamUid) {
 function bsZakazPz(d) {
   const z = d.zakaz || {};
   const ish = {};
-  for (const k of ["m2_termo", "m2_pvx", "m2_aldoks", "m2_exclusive", "dona"]) if (d[k] !== undefined && d[k] !== "" && d[k] !== null && isFinite(Number(d[k]))) ish[k] = Number(d[k]);
+  for (const k of ["m2_termo", "m2_engelberg", "m2_pvx", "m2_aldoks", "m2_exclusive", "dona", "exclusive_sex", "exclusive_montaj", "dona_sex", "dona_montaj"]) if (d[k] !== undefined && d[k] !== "" && d[k] !== null && isFinite(Number(d[k]))) ish[k] = Number(d[k]);
   for (const k of ["grux", "mantajchi", "bitish"]) if (d[k]) ish[k] = String(d[k]);
+  // seriya boʻyicha m² (0008): [{nom, guruh, m2}]; avto — konstruktordan
+  if (Array.isArray(d.seriyalar)) ish.seriyalar = d.seriyalar.filter((x) => x && String(x.nom || "").trim() && isFinite(Number(x.m2)) && Number(x.m2) >= 0)
+    .map((x) => ({ nom: String(x.nom).trim().slice(0, 40), guruh: ["termo", "engelberg", "pvx", "aldoks", "exclusive"].includes(x.guruh) ? x.guruh : null, m2: Number(x.m2) }));
+  if (d.m2_avto) ish.m2_avto = true;
   const malumot = { ...z };
   for (const k of ["tolangan", "versiya", "baza_id"]) delete malumot[k];
+  if (malumot.ish && typeof malumot.ish === "object") {  // narx va haq — faqat ish da (rol tekshiruvi bilan), malumot nusxasiga emas
+    malumot.ish = { ...malumot.ish };
+    for (const k of ["nachalnik_haq", "exclusive_sex", "exclusive_montaj", "dona_sex", "dona_montaj"]) delete malumot.ish[k];
+  }
   const p = { summa: Number(d.summa) || 0, valyuta: d.valyuta === "USD" ? "USD" : "UZS", m2: Number(d.m2) || null, ish, malumot, ochirilgan: z.ochirilgan === true };
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(z.sana || ""))) p.sana = z.sana;
   if (d.montaj !== undefined) p.montaj = d.montaj !== false;
@@ -111,7 +131,7 @@ function bsSolishtir(b, s) {
 // Kurs bugungidan 10 % dan koʻp farq qiladimi (qaror 2 — ogohlantirish, taqiq emas)
 function bsKursFarq(k, bugungi) { return Number(bugungi) > 0 && Number(k) > 0 && Math.abs(Number(k) - Number(bugungi)) / Number(bugungi) > 0.1; }
 
-if (typeof module !== "undefined") module.exports = { bsRuxsat, bsKurs, bsHarakat, bsYuk, bsZakazJavob, bsHisobotZakaz, bsQoshYozuv, bsYukYozuv,
+if (typeof module !== "undefined") module.exports = { bsMalumotIsh, bsRuxsat, bsKurs, bsHarakat, bsYuk, bsZakazJavob, bsHisobotZakaz, bsQoshYozuv, bsYukYozuv,
   bsZakazPz, bsRaqamUid, bsHisobot, bsSolishtir, bsKursFarq, bsKursYaroqli, BS_SKLAD_YOZADI };
 
 // ======================= brauzerda =======================
@@ -194,6 +214,9 @@ async function bsBaza(amal, d = {}) {
   if (amal === "yuk_bekor") return SB.rpc("yuk_bekor", { p_op: bsOp(), p_kalit: d.uuid, p_sabab: d.sabab || "" });
   if (amal === "kurs") return SB.rpc("kurs_yoz", { p_op: bsOp(), p_sana: d.sana, p_kurs: Number(d.kurs) });
   if (amal === "stavka_yoz") return SB.rpc("stavka_yoz", { p_op: bsOp(), p_st: d.stavkalar });
+  if (amal === "stavka_tarix") return SB.rpc("stavka_tarix", {});
+  if (amal === "marja_sozlama") return SB.rpc("marja_sozlama", {});
+  if (amal === "xodim_haq_qoy") return SB.rpc("xodim_haq_qoy", { p_op: bsOp(), p: d.zakazlar });
   if (amal === "zakaz_yoz") {
     const z = d.zakaz || {};
     const r = await SB.rpc("zakaz_yoz", { p_op: bsOp(), p_uid: z.uid, p_versiya: Number(z.versiya) || 0, p_z: bsZakazPz(z) });

@@ -7,16 +7,29 @@
 // - Registratsiyadan koʻchgan maʼlumot: kassa "eski", yuk manba "eski" — hisobotda bor, lekin kassa qoldigʻi, Akfa/oyna qarzi va xodim qarziga kirmaydi.
 // - Hayriya fondi (sherik, kod 40) = sof foydaning 10% (sozlanadi).
 "use strict";
+const hbSon = (x) => Number(x) || 0;
 
 const HB_KODLAR = { 0: "Boshqa kirim / boshlangʻich qoldiq", 1: "Mijozlar uchun", 2: "Ishxona uchun", 3: "Shovroom", 4: "Rahbar", 5: "Akfa diller", 6: "Oyna", 7: "Bank",
   8: "Xodim m²", 9: "Sklad boʻlimi", 10: "Savdo boʻlimi", 11: "Mijozlar uchun qarz", 15: "Akfa qarz", 16: "Oyna qarz", 20: "Servis",
   30: "Marketing", 40: "Sherik (hayriya)", 44: "Rahbar investitsiya", 80: "Boʻlim boshligʻi", 85: "Zapas 1", 90: "Zapas 2" };
 // Korxona rasxodi (zakazga bogʻlanmagan, sof foydadan ayriladi)
 const KORXONA_KODLARI = [2, 3, 9, 10, 20, 30, 80, 85, 90];
-const M2_TURLARI = [["m2_termo", "Termo"], ["m2_pvx", "PVX"], ["m2_aldoks", "Aldoks"], ["m2_exclusive", "Exclusive"], ["dona", "Dona"]];
+const M2_TURLARI = [["m2_termo", "Termo"], ["m2_engelberg", "Engelberg"], ["m2_pvx", "PVX"], ["m2_aldoks", "Aldoks"], ["m2_exclusive", "Exclusive"], ["dona", "Dona"]];
+// Stavka guruhlari (foydalanuvchi, 2026-12-06): seriya → guruh; ilovada yoʻq seriya qoʻlda (guruhi bilan)
+const GURUHLAR = { termo: "Termo", engelberg: "Engelberg", pvx: "PVX", aldoks: "Aldoks", exclusive: "Exclusive" };
+const SERIYA_GURUH = { "Termo 70": "termo", "BKT-57": "termo", "EWDT-70": "termo", "EWDT-80": "termo", "Engelberg 7000": "engelberg", "7600 Engelberg": "engelberg",
+  "6000 QVT": "pvx", "6000 Trio": "pvx", "7000 AKFA": "pvx", "6500 PENTA": "pvx", "Aldoks": "aldoks" };
+const seriyaGuruh = (nom) => SERIYA_GURUH[nom] || null;
+// seriyalar [{nom, guruh, m2}] → {m2_termo, …} (guruh jami)
+function guruhM2(seriyalar) {
+  const r = {};
+  for (const x of seriyalar || []) if (GURUHLAR[x.guruh]) r["m2_" + x.guruh] = Math.round(((r["m2_" + x.guruh] || 0) + hbSon(x.m2)) * 100) / 100;
+  return r;
+}
+const ishJamiM2 = (z) => M2_TURLARI.filter(([k]) => k !== "dona").reduce((a, [k]) => a + hbSon(z[k]), 0);
+const MARJA_CHEGARA = { btb: 15, oddiy: 25 };
 const YETKAZUVCHILAR = { akfa1: ["Akfa 1", "USD", 5], akfa2: ["Akfa 2", "USD", 5], oyna: ["Oyna", "UZS", 6] };
 
-const hbSon = (x) => Number(x) || 0;
 // Yozuvni soʻmga: oʻz kursi bilan
 const hbSom = (summa, valyuta, kurs) => (valyuta === "USD" ? hbSon(summa) * hbSon(kurs) : hbSon(summa));
 const hbValyutaga = (summa, valyuta, kurs, kerak) =>
@@ -101,7 +114,16 @@ function hisobotTuz(d, o = {}) {
   const korxona = KORXONA_KODLARI.reduce((a, k) => a + (rasxod[String(k)] || 0), 0);
   const sof = foyda - xodim - korxona;
   const bitganM2 = m2(bitgan);
-  const jamiBitganM2 = M2_TURLARI.slice(0, 4).reduce((a, [k]) => a + bitganM2[k], 0);
+  const jamiBitganM2 = ishJamiM2(bitganM2);
+  // Zakaz marjasi (foydalanuvchi, 2026-12-06): har bitgan zakaz — sof = shartnoma − material − xodim haqi − m² × korxona stavkasi (12 oy).
+  // Umumiy sof (yuqoridagi sof) bilan teng emas: u davr kassasi boʻyicha, bu — zakaz boʻyicha.
+  const chegara = { ...MARJA_CHEGARA, ...((d.stavkalar && d.stavkalar.marja) || {}) };
+  const korxonaKesh = {};
+  for (const z of bitgan) {
+    const oy = hbOy(z.tugadi_sana);
+    const ks = (korxonaKesh[oy] = korxonaKesh[oy] || korxonaM2(d, oy));
+    z.marja = zakazMarja(z, { d, kurs, korxona: ks, chegara });
+  }
 
   const nasiya = hammasi.filter((z) => z.qarz > 0.009);
   const nasiyaSom = (royxat) => royxat.reduce((a, z) => a + (z.valyuta === "USD" ? z.qarz * kurs : z.qarz), 0);
@@ -117,7 +139,7 @@ function hisobotTuz(d, o = {}) {
     bitgan: { soni: bitgan.length, summa_som: bitganSumma, material_som: bitganMaterial, foyda_som: foyda,
       marja: bitganSumma ? foyda / bitganSumma : 0, natsenka: bitganMaterial ? foyda / bitganMaterial : 0,
       m2: bitganM2, jami_m2: jamiBitganM2, xodim_som: xodim, korxona_som: korxona, sof_som: sof,
-      bir_m2_sof: jamiBitganM2 ? sof / jamiBitganM2 : 0,
+      bir_m2_sof: jamiBitganM2 ? sof / jamiBitganM2 : 0, ogoh_soni: bitgan.filter((z) => z.marja && z.marja.ogoh).length, chegara,
       hayriya_som: Math.max(0, sof) * hayriyaFoiz / 100, hayriya_berildi: rasxod["40"] || 0 },
     kassa: { qoldiq: d.qoldiq || {}, tushum_som: tushum, rasxod, rasxod_jami: rasxodJami },
     nasiya: { soni: nasiya.length, som: nasiyaSom(nasiya), bitgan_som: nasiyaSom(nasiya.filter((z) => z.bitgan)) },
@@ -125,38 +147,146 @@ function hisobotTuz(d, o = {}) {
   };
 }
 
-// Xodim haqi (foydalanuvchi, 2026-11-08): bitgan ish m² × stavka. Sex haqi — sex tugaganda guruhga, montaj haqi — montaj tugaganda montajchiga.
-// Stavka zakazda muzlatilgan (sex_stavka / montaj_stavka); yoʻq boʻlsa hozirgi stavka. Toʻlangan — kassa kod 8 chiqim, "Kimga" = guruh nomi.
-const STAVKA_TURI = { termo: "m2_termo", pvx: "m2_pvx", aldoks: "m2_aldoks", exclusive: "m2_exclusive", dona: "dona" };
+// Xodim haqi (foydalanuvchi, 2026-11-08; 2026-12-06 Nachalnik shakli): bitgan ish m² × stavka. Sex haqi — sex tugaganda guruhga, montaj — montaj tugaganda montajchiga.
+// Sex stavkasi firma boʻyicha (termo, engelberg, pvx, aldoks); montaj — montajchi boʻyicha (stavkalar.montajchi["Mantaj 1"].termo), yoʻq boʻlsa umumiy.
+// Exclusive va dona — zakazdagi narx (ish.exclusive_sex …); Exclusive montaji yozilmasa — montajchining Termo stavkasi.
+// Muzlatish (0008): sex tugaganda sex_stavka, montaj tugaganda montaj_stavka (butun jadval, montajchi oʻqishda tanlanadi). Yoʻq boʻlsa — hozirgi.
+// 0006 shakli (engelberg kaliti yoʻq): 0 qiymat muzlatilmagan deb olinadi (oʻsha paytda PVX/Aldoks stavkasi berilmagan edi).
+// Eski zakaz (Nachalnik dan nachalnik_haq) — qatʼiy summa. Toʻlangan — kassa kod 8 chiqim, "Kimga" = guruh nomi; Registratsiyadan koʻchgan (eski) 2026 toʻlovlari —
+// Nachalnik haqi qoʻyilgan boʻlsa (aks holda eski toʻlov hisoblanmagan haqqa qarshi turib, qarzni buzadi).
+const STAVKA_TURI = { termo: "m2_termo", engelberg: "m2_engelberg", pvx: "m2_pvx", aldoks: "m2_aldoks", exclusive: "m2_exclusive", dona: "dona" };
 const SEXDAN_KEYIN = ["sex_tugadi", "montaj_jarayon", "montaj_tugadi"];
+const ESKI_TOLOV_DAN = "2026-01-01";
+const hbJson = (x) => { if (x && typeof x === "object") return x; try { return x ? JSON.parse(x) : null; } catch (e) { return null; } };
+function zakazXodimHaqi(z, hozir = {}) {
+  const ogoh = [], nh = hbJson(z.nachalnik_haq);
+  if (nh) {
+    const roy = (a) => (Array.isArray(a) ? a : []).map((x) => ({ kim: String(x.kim || "").trim(), summa: hbSon(x.summa) }));
+    const sex = roy(nh.sex), montaj = roy(nh.montaj);
+    return { sex: sex.reduce((a, x) => a + x.summa, 0), montaj: montaj.reduce((a, x) => a + x.summa, 0), sex_roy: sex, montaj_roy: montaj, qatiy: true, ogoh };
+  }
+  const muz = (x) => { const o = hbJson(x); return o && typeof o === "object" ? o : null; };
+  const ss = muz(z.sex_stavka), ms = muz(z.montaj_stavka);
+  // Registratsiyadan koʻchgan zakaz (uid reg-…) 0006 shaklida: stavka ataylab 0 (baza_skript.gs NOL_STAVKA) — haqi Nachalnik dan qoʻyiladi
+  const reg = String(z.uid || "").startsWith("reg-");
+  const eskiShakl = (o) => o && !("engelberg" in o);
+  const muzQiymat = (o, t) => (o && o[t] != null && (reg || !eskiShakl(o) || hbSon(o[t])) ? hbSon(o[t]) : null);
+  const sexSt = (t) => {
+    if (t === "exclusive" || t === "dona") {   // narx sex tugagandan keyin yozilgan boʻlsa (muzlaganda 0) — zakazdagi narx
+      const x = muzQiymat(ss, t);
+      return x ? x : reg && eskiShakl(ss) ? 0 : hbSon(z[t + "_sex"]);
+    }
+    const x = muzQiymat(ss, t);
+    return x != null ? x : hbSon(hozir[t] && hozir[t].sex);
+  };
+  const mj = z.mantajchi || "";
+  const jad = ms && !eskiShakl(ms) ? ms : null;   // muzlatilgan montaj jadvali (0008)
+  const mjJad = jad ? jad.montajchi || {} : hozir.montajchi || {};
+  if (z.montaj && SEXDAN_KEYIN.includes(z.holat) && !mj && !reg) ogoh.push("montajchi tanlanmagan");
+  else if (mj && Object.keys(mjJad).length && !mjJad[mj]) ogoh.push(`${mj} stavkasi yoʻq — umumiy olindi`);
+  if (hbSon(z.m2_exclusive) > 0 && !sexSt("exclusive") && !reg) ogoh.push("Exclusive sex narxi yozilmagan");
+  if (hbSon(z.dona) > 0 && !sexSt("dona") && !reg) ogoh.push("dona narxi yozilmagan");
+  const monSt = (t) => {
+    if (!jad && ms) {   // 0006 shaklida muzlagan: >0 (yoki reg- zakazda 0) — oʻsha, montajchi jadvaliga qaralmaydi
+      const x = muzQiymat(ms, t);
+      if (x != null && (x > 0 || reg)) return x;
+    }
+    if (t === "dona") return jad && hbSon(jad.dona) ? hbSon(jad.dona) : hbSon(z.dona_montaj);
+    if (t === "exclusive") {
+      const x = jad && jad.exclusive != null && jad.exclusive !== "" ? jad.exclusive : z.exclusive_montaj;
+      if (x != null && x !== "") return hbSon(x);
+      return monSt("termo");   // yozilmagan — montajchining Termo stavkasi (foydalanuvchi, 2026-12-06)
+    }
+    const m = mjJad[mj];
+    return m && m[t] != null ? hbSon(m[t]) : jad ? hbSon(jad[t]) : hbSon(hozir[t] && hozir[t].montaj);
+  };
+  const haq = (f) => Object.entries(STAVKA_TURI).reduce((a, [t, k]) => a + hbSon(z[k]) * f(t), 0);
+  const sex = Math.round(haq(sexSt)), montaj = z.montaj ? Math.round(haq(monSt)) : 0;
+  return { sex, montaj, sex_roy: [{ kim: z.grux || "Guruh belgilanmagan", summa: sex }], montaj_roy: [{ kim: mj || "Montajchi belgilanmagan", summa: montaj }], qatiy: false, ogoh };
+}
 function xodimHaqi(d, zakazlar) {
   const hozir = d.stavkalar || {};
-  const stavka = (muz, bosqich) => {
-    let x = null;
-    try { x = muz ? JSON.parse(muz) : null; } catch (e) {}
-    return x || Object.fromEntries(Object.keys(STAVKA_TURI).map((t) => [t, (hozir[t] && hozir[t][bosqich]) || 0]));
-  };
-  const haq = (z, st) => Object.entries(STAVKA_TURI).reduce((a, [t, m]) => a + hbSon(z[m]) * hbSon(st[t]), 0);
   const x = {};
+  // Registratsiyadan koʻchgan (eski) kod 8 toʻlovlari — faqat Nachalnik haqi (eski hisoblangan) qoʻyilgan boʻlsa, 2026 dan
+  const eskiHaq = zakazlar.some((z) => hbJson(z.nachalnik_haq));
   const kim = (nom, tur) => (x[nom] = x[nom] || { nom, tur, hisoblandi: 0, tolandi: 0, ishlar: [], tolovlar: [] });
+  const yoz = (roy, tur, z) => { for (const r of roy) if (r.summa) { const g = kim(r.kim || "Belgilanmagan", tur); g.hisoblandi += r.summa; g.ishlar.push({ id: z.id, mijoz: z.mijoz, haq: r.summa }); } };
   for (const z of zakazlar) {
-    if (SEXDAN_KEYIN.includes(z.holat)) {
-      const s = Math.round(haq(z, stavka(z.sex_stavka, "sex")));
-      if (s) { const g = kim(z.grux || "Guruh belgilanmagan", "sex"); g.hisoblandi += s; g.ishlar.push({ id: z.id, mijoz: z.mijoz, haq: s }); }
-    }
-    if (z.holat === "montaj_tugadi" && z.montaj) {
-      const s = Math.round(haq(z, stavka(z.montaj_stavka, "montaj")));
-      if (s) { const g = kim(z.mantajchi || "Montajchi belgilanmagan", "montaj"); g.hisoblandi += s; g.ishlar.push({ id: z.id, mijoz: z.mijoz, haq: s }); }
-    }
+    const h = zakazXodimHaqi(z, hozir);
+    if (SEXDAN_KEYIN.includes(z.holat)) yoz(h.sex_roy, "sex", z);
+    if (z.holat === "montaj_tugadi" && (z.montaj || h.qatiy)) yoz(h.montaj_roy, "montaj", z);
   }
   for (const h of d.harakatlar || []) {
-    if (h.tur !== "chiqim" || String(h.kod) !== "8" || h.kassa === "eski") continue;
+    if (h.tur !== "chiqim" || String(h.kod) !== "8" || (h.kassa === "eski" && (!eskiHaq || String(h.sana || "") < ESKI_TOLOV_DAN))) continue;
     const g = kim(String(h.kimga || "").trim() || "Kimga yozilmagan", "");
     g.tolandi += -hbSom(h.summa, h.valyuta, h.kurs);
     g.tolovlar.push(h);
   }
   const royxat = Object.values(x).map((g) => ({ ...g, qarz: g.hisoblandi - g.tolandi }));
   return royxat.sort((a, b) => a.nom.localeCompare(b.nom, "uz", { numeric: true }));
+}
+
+// 1 m² ga korxona xarajati (foydalanuvchi, 2026-12-06): oy bilan oxirgi 12 oy korxona kodlari chiqimi ÷ shu davrda bitgan m² (dona kirmaydi).
+// Kam boʻlsa — bori. m² 0 boʻlsa stavka null (taxminiy). Server _korxona_m2 bilan bir xil.
+function korxonaM2(d, oy) {
+  const [y, m] = String(oy).split("-").map(Number);
+  const bosh = new Date(Date.UTC(y, m - 12, 1)).toISOString().slice(0, 7), oxir = oy;
+  const ich = (sana) => { const o = hbOy(sana); return o >= bosh && o <= oxir; };
+  let rasxod = 0, m2 = 0;
+  for (const h of d.harakatlar || []) if (h.tur === "chiqim" && KORXONA_KODLARI.includes(Number(h.kod)) && ich(h.sana)) rasxod -= hbSom(h.summa, h.valyuta, h.kurs);
+  for (const z of d.zakazlar || []) if (z.id && !z.ochirilgan && bitganmi(z) && ich(z.tugadi_sana)) m2 += ishJamiM2(z);
+  m2 = Math.round(m2 * 1000) / 1000;
+  return { rasxod: Math.round(rasxod * 100) / 100, m2, stavka: m2 > 0 ? Math.round(rasxod / m2 * 100) / 100 : null };
+}
+// Kurs sanada: zakaz kursi, boʻlmasa shu kungacha oxirgisi
+function kursSanada(d, sana, zaxira) {
+  let k = 0, ks = "";
+  for (const x of d.kurslar || []) if (!x.umumiy && String(x.sana) <= String(sana) && String(x.sana) >= ks) { ks = String(x.sana); k = hbSon(x.kurs); }
+  return k || hbSon(zaxira);
+}
+// Bitgan zakaz marjasi: shartnoma (soʻm; $ — zakaz kursi, yoʻq boʻlsa tugagan kun kursi), material = yuk + kod 1 chiqim (xarajat_som)
+function zakazMarja(z, { d = {}, kurs = 0, korxona, chegara = MARJA_CHEGARA } = {}) {
+  const shartnoma = z.valyuta === "USD" ? hbSon(z.summa) * (hbSon(z.kurs) || kursSanada(d, z.tugadi_sana, kurs)) : hbSon(z.summa);
+  const xh = zakazXodimHaqi(z, d.stavkalar || {});
+  const m2 = ishJamiM2(z), ks = korxona && korxona.stavka;
+  const korx = ks == null ? 0 : m2 * ks;
+  const sof = shartnoma - hbSon(z.xarajat_som) - xh.sex - xh.montaj - korx;
+  const marja = shartnoma > 0 ? sof / shartnoma : null;
+  const ch = z.btb ? hbSon(chegara.btb) : hbSon(chegara.oddiy);
+  return { shartnoma_som: Math.round(shartnoma), material_som: hbSon(z.xarajat_som), xodim_som: xh.sex + xh.montaj, korxona_som: Math.round(korx),
+    sof_som: Math.round(sof), marja, chegara: ch, ogoh: marja != null && marja * 100 < ch, taxminiy: ks == null, xodim_ogoh: xh.ogoh };
+}
+// Zakaz kartasidagi taxminiy marja (shartnoma tuzishdan oldin): material = tannarx, xodim = hozirgi stavka, korxona — marja_sozlama (12 oy)
+// ms = { chegara: {btb, oddiy}, xodim: {termo: sex+montaj, …}, korxona_stavka }
+function taxminiyMarja(z, ms = {}) {
+  const shartnoma = hbSon(z.shartnoma_som), xod = ms.xodim || {};
+  let xodim = 0;
+  for (const t of ["termo", "engelberg", "pvx", "aldoks"]) xodim += hbSon(z["m2_" + t]) * hbSon(xod[t]);
+  xodim += hbSon(z.m2_exclusive) * (hbSon(z.exclusive_sex) + (z.exclusive_montaj != null && z.exclusive_montaj !== "" ? hbSon(z.exclusive_montaj) : hbSon(ms.termo_montaj)));
+  xodim += hbSon(z.dona) * (hbSon(z.dona_sex) + hbSon(z.dona_montaj));
+  const ks = ms.korxona_stavka == null ? null : hbSon(ms.korxona_stavka);
+  const korx = ks == null ? 0 : ishJamiM2(z) * ks;
+  const sof = shartnoma - hbSon(z.material_som) - xodim - korx;
+  const marja = shartnoma > 0 ? sof / shartnoma : null;
+  const ch = { ...MARJA_CHEGARA, ...(ms.chegara || {}) }, c = z.btb ? hbSon(ch.btb) : hbSon(ch.oddiy);
+  return { sof_som: Math.round(sof), xodim_som: Math.round(xodim), korxona_som: Math.round(korx), marja, chegara: c, ogoh: marja != null && marja * 100 < c, taxminiy: ks == null };
+}
+
+// Seriya boʻyicha m² (foydalanuvchi, 2026-12-06: "yil oxirida qaysi seriyadan necha kv qilganmiz"): shartnoma — shartnoma yili, bitgan — tugagan yili.
+// ish.seriyalar yoʻq zakaz (koʻchgan) — guruh nomi bilan (Termo, PVX …).
+function seriyaM2Jadval(d, davr) {
+  const r = {};
+  const qosh = (nom, guruh, k, m2) => { const x = (r[nom] = r[nom] || { nom, guruh, shartnoma: 0, bitgan: 0 }); x[k] = Math.round((x[k] + m2) * 100) / 100; };
+  for (const z of d.zakazlar || []) {
+    if (!z.id || z.ochirilgan) continue;
+    const roy = Array.isArray(z.seriyalar) && z.seriyalar.length ? z.seriyalar
+      : Object.keys(GURUHLAR).filter((g) => hbSon(z["m2_" + g]) > 0).map((g) => ({ nom: GURUHLAR[g], guruh: g, m2: hbSon(z["m2_" + g]) }));
+    for (const x of roy) {
+      if (String(z.shartnoma_sana || z.sana || "").startsWith(davr)) qosh(x.nom, x.guruh, "shartnoma", hbSon(x.m2));
+      if (bitganmi(z) && String(z.tugadi_sana || "").startsWith(davr)) qosh(x.nom, x.guruh, "bitgan", hbSon(x.m2));
+    }
+  }
+  return Object.values(r).sort((a, b) => b.shartnoma - a.shartnoma || a.nom.localeCompare(b.nom));
 }
 
 // Oylar boʻyicha jadval (yil): shartnoma soni, mijozlar, summa; bitgan ishlar soni, summa, m²; tushum
@@ -171,4 +301,5 @@ function oylikJadval(d, yil, kurs) {
   return oylar;
 }
 
-if (typeof module !== "undefined") module.exports = { hisobotTuz, oylikJadval, xodimHaqi, HB_KODLAR, KORXONA_KODLARI, M2_TURLARI, YETKAZUVCHILAR };
+if (typeof module !== "undefined") module.exports = { hisobotTuz, oylikJadval, seriyaM2Jadval, xodimHaqi, zakazXodimHaqi, korxonaM2, zakazMarja, taxminiyMarja, guruhM2, seriyaGuruh, ishJamiM2,
+  HB_KODLAR, KORXONA_KODLARI, M2_TURLARI, GURUHLAR, SERIYA_GURUH, YETKAZUVCHILAR };
