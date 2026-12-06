@@ -121,6 +121,7 @@ function kassaniChiz() {
   }
   s += `<h3 class="kassa-sar">Harakatlar</h3>` + kassaRoyxat(yoz) + yukRoyxat(yoz);
   q.innerHTML = s;
+  if ($("kf-tarkib") && kfTarkib.length) kassaTarkibSumma();   // qayta chizilganda summa tarkibdan (1d)
 }
 
 function kassaFormaHtml(kurs) {
@@ -139,14 +140,17 @@ function kassaFormaHtml(kurs) {
   if (kassaForma === "yuk") {
     const yet = Object.entries(YETKAZUVCHILAR).map(([k, [nom]]) => `<option value="${k}">${nom}</option>`).join("");
     return `<section class="karta kassa-forma">
-      <p class="keng xira">Yuk — yetkazib beruvchidan olingan material (nakladnoy). Zakaz materiali boʻladi va qarzni oshiradi. Toʻlov — kassadan chiqim (Akfa kod 5, oyna kod 6). Bozor va boshqa joydan olingani — kod 1 chiqim.</p>
+      <p class="keng xira">Yuk — yetkazib beruvchidan olingan material (nakladnoy). Zakaz materiali boʻladi va qarzni oshiradi. Vazvrat — qaytarilgan narsa: materialni ham, qarzni ham kamaytiradi (Akfa $ da, oʻsha kun kursi). Toʻlov — kassadan chiqim (Akfa kod 5, oyna kod 6). Bozor va boshqa joydan olingani — kod 1 chiqim.</p>
       <label>Kimdan<select id="kf-yet">${yet}</select></label>
+      <label>Turi<select id="kf-ytur">${Object.entries({ yuk: "Yuk", kam: "Kam narsa", vazvrat: "Vazvrat" }).map(([k, y]) => `<option value="${k}"${k === kfYukTur ? " selected" : ""}>${y}</option>`).join("")}</select></label>
       <label>Zakaz ID<input id="kf-zakaz" type="number" inputmode="numeric" list="zakaz-royxat" placeholder="tanlang"></label>
       <label>Summa<input id="kf-summa" type="number" inputmode="decimal"></label>
       <label>Valyuta<select id="kf-val"><option value="USD">$</option><option value="UZS">soʻm</option></select></label>
       <label>Kurs (shu kun)<input id="kf-kurs" type="number" inputmode="decimal" value="${kurs || ""}"></label>
       <label>Sana<input id="kf-sana" type="date" value="${bugun()}"></label>
       <label class="keng">Izoh (nakladnoy №)<input id="kf-izoh" type="text" autocomplete="off"></label>
+      <div class="keng kt-blok"><b>Tarkibi</b> <small class="xira">nomi, soni, birligi, 1 birlik narxi (yuk valyutasida). Hamma qatorda narx boʻlsa — summa oʻzi hisoblanadi</small>
+        <div id="kf-tarkib">${kassaTarkibHtml(true)}</div></div>
       <button id="kf-saqla" class="tugma asosiy keng">Saqlash</button></section>`;
   }
   const kodlar = KASSA_KODLAR.map(([k, y]) => `<option value="${k}"${(kassaForma === "kirim" ? 1 : 2) === k ? " selected" : ""}>${k} · ${y}</option>`).join("");
@@ -160,7 +164,96 @@ function kassaFormaHtml(kurs) {
     <label class="keng" id="kf-diller-q" hidden><span id="kf-diller-y">Kimga</span><select id="kf-diller"></select></label>
     <label class="keng">Kimga / kimdan<input id="kf-kimga" type="text" autocomplete="off"></label>
     <label class="keng">Izoh<input id="kf-izoh" type="text" autocomplete="off"></label>
+    ${kassaForma === "chiqim" ? `<details class="keng kt-blok"${kfTarkib.length ? " open" : ""}><summary>Tarkibi (ixtiyoriy): nomi, soni, narxi</summary><div id="kf-tarkib">${kassaTarkibHtml(false)}</div></details>` : ""}
     <button id="kf-saqla" class="tugma asosiy keng">Saqlash</button></section>`;
+}
+
+// ---------- Tarkib (1d, 2026-12-06): yuk, kam narsa, vazvrat va kod 1 chiqim qatorlari ----------
+let kfTarkib = [], kfYukTur = "yuk";
+function kassaTarkibBosh(tur) { kfTarkib = []; kfYukTur = tur || "yuk"; }
+const ktSon = (v) => { const x = Number(String(v ?? "").replace(/\s/g, "").replace(",", ".")); return String(v ?? "").trim() !== "" && Number.isFinite(x) ? x : null; };
+// Saqlanadigan shakl: nomli qatorlar, soni/narx son
+function kassaTarkib() {
+  return kfTarkib.filter((q) => String(q.nom || "").trim()).map((q) => {
+    const sn = ktSon(q.soni);
+    const r = { nom: String(q.nom).trim(), soni: sn === null ? null : sonYaxlit(sn, 3), birlik: String(q.birlik || "").trim() };
+    const n = ktSon(q.narx);
+    if (n !== null) r.narx = n;
+    return r;
+  });
+}
+function kassaTarkibHtml(yuk) {
+  const t = kassaTarkib(), s = tarkibSumma(t);
+  return `${kfTarkib.map((q, i) => `<div class="kt-q"><input data-kt="nom" data-i="${i}" value="${esc(q.nom || "")}" placeholder="Nomi" autocomplete="off" aria-label="Nomi">
+      <input data-kt="soni" data-i="${i}" value="${esc(q.soni ?? "")}" inputmode="decimal" placeholder="Soni" aria-label="Soni">
+      <input data-kt="birlik" data-i="${i}" value="${esc(q.birlik || "")}" placeholder="dona" aria-label="Birlik">
+      <input data-kt="narx" data-i="${i}" value="${esc(q.narx ?? "")}" inputmode="decimal" placeholder="Narx" aria-label="Narx">
+      <button data-kt-ochir="${i}" class="kichik-t" aria-label="Oʻchirish">🗑</button></div>`).join("")}
+    <div class="kt-tugmalar"><button data-kt-qosh="1" class="kichik-t">+ Qator</button>
+      ${yuk ? `<button data-kt-toldir="1" class="kichik-t">Roʻyxatdan toʻldirish</button>` : ""}
+      ${yuk && kfYukTur === "vazvrat" ? `<button data-kt-umumiy="1" class="kichik-t">Umumiy vazvrat</button>` : ""}</div>
+    <p id="kt-jami" class="xira">${s != null ? `Jami narxlardan: <b>${s}</b>` : kfTarkib.length ? "Narx hamma qatorda emas — summani qoʻlda yozing" : ""}</p>`;
+}
+function kassaTarkibChiz(fokus) {
+  const q = $("kf-tarkib");
+  if (!q) return;
+  q.innerHTML = kassaTarkibHtml(kassaForma === "yuk");
+  kassaTarkibSumma();
+  if (fokus) { const el = q.querySelector(fokus); if (el) el.focus(); }
+}
+// Narx toʻliq boʻlsa summa tarkibdan (server ham shu formula, 0012)
+function kassaTarkibSumma() {
+  const s = tarkibSumma(kassaTarkib()), el = $("kf-summa"), j = $("kt-jami");
+  if (el) { if (s != null) el.value = s; el.readOnly = s != null; }
+  if (j) j.innerHTML = s != null ? `Jami narxlardan: <b>${s}</b>` : kfTarkib.length ? "Narx hamma qatorda emas — summani qoʻlda yozing" : "";
+}
+// "Roʻyxatdan toʻldirish": zakaz telefonda boʻlsa — dillerga roʻyxat (Akfa) yoki oyna roʻyxati (tahrir bilan)
+function kassaTarkibToldir() {
+  const raqam = String((($("kf-zakaz") || {}).value || "")).trim();
+  if (!raqam) return kXabar("Avval zakaz ID ni yozing");
+  const hz = ((typeof hbMalumot !== "undefined" && hbMalumot && hbMalumot.zakazlar) || []).find((z) => String(z.id) === raqam);
+  const zl = arxivOl().find((x) => (hz && x.id === hz.uid) || String(x.baza_id || "") === raqam);
+  const k = zl && typeof regKerak === "function" ? regKerak(zl, $("kf-yet").value === "oyna" ? "oyna" : "akfa") : null;
+  if (k && k.xato) return kXabar("Roʻyxat hisoblanmadi: " + k.xato);
+  if (!k || !k.qatorlar.length) return kXabar(`Zakaz ${raqam} roʻyxati shu telefonda yoʻq — qatorlarni qoʻlda yozing`);
+  kfTarkib = k.qatorlar.map((q) => ({ nom: q.nomi, soni: q.soni, birlik: q.birlik || "" }));
+  kassaTarkibChiz();
+  kXabar(`${k.qatorlar.length} qator qoʻyildi (${k.izoh}). Kelmaganini oʻchiring, sonini tuzating`);
+}
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (!el.dataset || !el.dataset.kt || !el.closest("#kf-tarkib")) return;
+  const q = kfTarkib[Number(el.dataset.i)];
+  if (q) { q[el.dataset.kt] = el.value; kassaTarkibSumma(); }
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || !b.closest("#kf-tarkib")) return;
+  e.preventDefault();
+  if (b.dataset.ktQosh) { kfTarkib.push({ nom: "", soni: 1, birlik: "dona" }); kassaTarkibChiz(`[data-kt="nom"][data-i="${kfTarkib.length - 1}"]`); }
+  else if (b.dataset.ktOchir != null) { kfTarkib.splice(Number(b.dataset.ktOchir), 1); kassaTarkibChiz(); }
+  else if (b.dataset.ktToldir) kassaTarkibToldir();
+  else if (b.dataset.ktUmumiy) {
+    const s = Math.abs(ktSon(($("kf-summa") || {}).value) || 0);
+    kfTarkib = [{ nom: "Umumiy vazvrat", soni: 1, birlik: "", narx: s || "" }];
+    kassaTarkibChiz(`[data-kt="narx"][data-i="0"]`);
+  }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "kf-ytur") return;
+  kfYukTur = e.target.value;
+  kassaTarkibChiz();
+});
+// Tarkib qatorlari toʻgʻrimi (nomli qatorda soni > 0, narx ≥ 0)
+function kassaTarkibXato(t) {
+  for (const [i, q] of t.entries()) {
+    if (!(q.soni > 0)) return `Tarkib ${i + 1}-qator (${q.nom}): soni musbat boʻlsin`;
+    if (q.narx !== undefined && !(q.narx >= 0)) return `Tarkib ${i + 1}-qator (${q.nom}): narx notoʻgʻri`;
+  }
+  if (t.length > 300) return "Tarkib 300 qatordan oshmasin";
+  const s = tarkibSumma(t);
+  if (s !== null && !(s > 0)) return "Tarkib narxlari jami 0 — narx yozing yoki narxsiz qoldiring";
+  return "";
 }
 
 function kassaRoyxat(yoz) {
@@ -208,6 +301,11 @@ async function kassaSaqla() {
   const t = (id) => (($(id) || {}).value || "").trim();
   if (kassaForma === "yuk") return yukSaqla(n, t);
   const y = { uuid: yangiUuid(), tur: kassaForma, sana: t("kf-sana"), kassa: t("kf-kassa"), summa: n("kf-summa"), kurs: n("kf-kurs"), izoh: t("kf-izoh") };
+  if (kassaForma === "chiqim") {
+    const tk = kassaTarkib(), xato = kassaTarkibXato(tk);
+    if (xato) return kXabar(xato);
+    if (tk.length) { y.tarkib = tk; const s = tarkibSumma(tk); if (s !== null) y.summa = s; }
+  }
   if (!(y.summa > 0)) return kXabar("Summani kiriting");
   if (!(y.kurs > 0)) return kXabar("Shu kun kursini kiriting");
   if (kursOgoh(y.kurs)) return;
@@ -225,13 +323,13 @@ async function kassaSaqla() {
       if (!bor) return kXabar(`Zakaz ID ${y.zakaz} serverda yoʻq`);
     }
     if (t("kf-kimga")) y.kimga = t("kf-kimga");
-    if (KIMGA_TANLOV_F()[y.kod] && y.tur === "chiqim") {
+    if (KIMGA_TANLOV_F()[y.kod] && (y.tur === "chiqim" || y.kod === 5)) {
       if (!t("kf-diller")) return kXabar(KIMGA_TANLOV_F()[y.kod][0] + "ni tanlang");
       y.kimga = t("kf-diller");
     }
   }
   navbatYoz([...navbat(), y]);
-  kassaForma = null;
+  kassaForma = null; kassaTarkibBosh();
   kassaniChiz();
   kXabar("Saqlandi");
   kassaYangila();
@@ -240,7 +338,7 @@ async function kassaSaqla() {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b || !b.closest("#e-kassa")) return;
-  if (b.dataset.kforma) { kassaForma = kassaForma === b.dataset.kforma ? null : b.dataset.kforma; kassaniChiz(); return; }
+  if (b.dataset.kforma) { kassaForma = kassaForma === b.dataset.kforma ? null : b.dataset.kforma; kassaTarkibBosh(); kassaniChiz(); return; }
   if (b.id === "kf-saqla") { kassaSaqla(); return; }
   if (b.id === "kassa-yangila") { kassaYangila(); return; }
   if (b.id === "kb-ulash") {
@@ -289,12 +387,19 @@ async function yukNavbatniYubor() {
 function yukSaqla(n, t) {
   const y = { uuid: yangiUuid(), sana: t("kf-sana"), yetkazuvchi: t("kf-yet"), summa: n("kf-summa"), valyuta: t("kf-val"), kurs: n("kf-kurs"), izoh: t("kf-izoh") };
   if (t("kf-zakaz")) y.zakaz = Number(t("kf-zakaz"));
+  // 1d: tur va tarkib; vazvrat manfiy summa bilan (faqat serverda — eski Baza uni bilmaydi)
+  const tur = t("kf-ytur") || "yuk", tk = kassaTarkib(), xato = kassaTarkibXato(tk);
+  if (xato) return kXabar(xato);
+  if (tk.length) { y.tarkib = tk; const s = tarkibSumma(tk); if (s !== null) y.summa = s; }
+  if (tur === "vazvrat" && !(typeof bazaServerda === "function" && bazaServerda())) return kXabar("Vazvrat faqat server rejimida yoziladi");
+  if (tur !== "yuk") y.tur = tur;
   if (!(y.summa > 0)) return kXabar("Summani kiriting");
+  if (tur === "vazvrat") y.summa = -y.summa;
   if (!(y.kurs > 0)) return kXabar("Shu kun kursini kiriting");
   if (kursOgoh(y.kurs)) return;
   try { localStorage.setItem("yuk_navbat", JSON.stringify([...yukNavbat(), y])); } catch (e) {}
-  kassaForma = null;
-  kXabar(y.zakaz ? "Yuk saqlandi" : "Yuk saqlandi (zakazsiz — umumiy)");
+  kassaForma = null; kassaTarkibBosh();
+  kXabar(tur === "vazvrat" ? "Vazvrat saqlandi" : y.zakaz ? "Yuk saqlandi" : "Yuk saqlandi (zakazsiz — umumiy)");
   kassaYangila();
 }
 let yukBekorId = null;
@@ -310,7 +415,8 @@ function yukRoyxat(yoz) {
     const amal = yoz && !b ? (yukBekorId === x.uuid
       ? `<div class="kassa-qator"><input id="kyb-sabab" type="text" placeholder="Bekor sababi" autocomplete="off"><button data-kyb-ha="${esc(x.uuid)}" class="kichik-t ha">Bekor qilish</button><button data-kyb-yoq="1" class="kichik-t">Yoʻq</button></div>`
       : `<button data-kyb="${esc(x.uuid)}" class="kichik-t orqa">Bekor</button>`) : "";
-    return `<div class="kassa-h yuk${b ? " bekor" : ""}"><div class="kassa-h1"><b>📦 ${esc(YETKAZUVCHILAR[x.yetkazuvchi] ? YETKAZUVCHILAR[x.yetkazuvchi][0] : x.yetkazuvchi)}${x.zakaz ? " · ID " + esc(x.zakaz) : " · umumiy"}</b><span class="kassa-s">${kassaPul(Number(x.summa), x.valyuta)}</span></div>
+    const tn = x.tur === "kam" ? " · kam narsa" : x.tur === "vazvrat" ? " · vazvrat" : "";
+    return `<div class="kassa-h yuk${b ? " bekor" : ""}"><div class="kassa-h1"><b>${x.tur === "vazvrat" ? "↩" : "📦"} ${esc(YETKAZUVCHILAR[x.yetkazuvchi] ? YETKAZUVCHILAR[x.yetkazuvchi][0] : x.yetkazuvchi)}${tn}${x.zakaz ? " · ID " + esc(x.zakaz) : " · umumiy"}${(x.tarkib || []).length ? ` · ${x.tarkib.length} qator` : ""}</b><span class="kassa-s">${kassaPul(Number(x.summa), x.valyuta)}</span></div>
       <div class="kassa-h2 xira">${esc(x.sana)} · kurs ${esc(x.kurs)}${x.izoh ? " · " + esc(x.izoh) : ""} · ${esc(x.kim)}${b ? " · BEKOR QILINGAN" : ""}</div>${amal}</div>`;
   }).join("");
 }
@@ -339,7 +445,8 @@ const KIMGA_TANLOV_F = () => ({ 5: ["Diller", ["Akfa 1", "Akfa 2"]], 8: ["Guruh 
 function kimgaTanlov() {
   const q = $("kf-diller-q"), kod = $("kf-kod");
   if (!q || !kod) return;
-  const x = kassaForma === "chiqim" && KIMGA_TANLOV_F()[kod.value];
+  // kod 5 kirimda ham (Akfa vazvrat pulini naqd qaytardi — server "Akfa 1/2" ni aynan talab qiladi)
+  const x = (kassaForma === "chiqim" || (kassaForma === "kirim" && kod.value === "5")) && KIMGA_TANLOV_F()[kod.value];
   q.hidden = !x;
   if (!x) return;
   $("kf-diller-y").textContent = x[0];

@@ -66,22 +66,94 @@ function regChizma(z) {
   const zl = arxivOl().find((x) => x.id === z.uid);
   const k = (zl && zl.konstruksiyalar) || [];
   if (!k.length) return `<p class="xira">Bu zakazda konstruktor chizmasi yoʻq (eski yoki qoʻlda kiritilgan). Rasm yoki PDF yuklash — keyingi bosqichda.</p>`;
-  return `<table class="hb-jad"><tr class="xira"><td>Konstruksiya</td><td class="son">L × H, sm</td><td class="son">Soni</td></tr>
-    ${k.map((x, i) => `<tr><td>${esc(x.nom || "K" + (i + 1))}</td><td class="son">${son(x.L, 1)} × ${son(x.H, 1)}</td><td class="son">${x.soni ?? 1}</td></tr>`).join("")}</table>
+  // Rasm — telefondagi zakazdan: zakaz oʻzgarsa (konstruktor) karta ham yangisini koʻrsatadi (1d)
+  const rama = zl.umumiy && zl.umumiy.rama;
+  const rasm = (x) => { try { return typeof chizmaSVG === "function" ? chizmaSVG(x.rama == null && rama != null ? { ...x, rama } : x, { kichik: true }) : ""; } catch (e) { return ""; } };
+  return `<div class="reg-chizmalar">${k.map((x, i) => `<figure class="reg-chizma"><div class="reg-rasm">${rasm(x)}</div>
+      <figcaption><b>${esc(x.nom || "K" + (i + 1))}</b> · ${son(x.L, 1)} × ${son(x.H, 1)} sm${(x.soni ?? 1) !== 1 ? ` · ${x.soni} dona` : ""}</figcaption></figure>`).join("")}</div>
     <button data-regoch class="tugma asosiy keng">🪟 Chizmani ochish</button>`;
 }
 
 const regYozadi = (r) => zakazBazaRuxsat(r);
-function regXarajat(z, h) {
+// "Kerak" roʻyxati (1d): akfa — dillerga roʻyxat surati (PDF chiqarilgan payt, konstruksiya oʻzgarmagan boʻlsa), aks holda hozir hisoblanadi
+// (tahrir bilan, saqlangan sklad bilan); oyna — oyna roʻyxati tahrir bilan. Telefonda zakaz boʻlmasa — null.
+const regKerakKesh = {};
+function regKerak(zl, tur) {
+  if (!zl || !(zl.konstruksiyalar || []).length || typeof HS === "undefined" || !HS) return null;
+  const imzo = dtKImzo(zl);
+  if (tur === "akfa" && zl.diller_kerak && zl.diller_kerak.imzo === imzo)
+    return { qatorlar: zl.diller_kerak.qatorlar, izoh: `dillerga roʻyxat ${regSana(zl.diller_kerak.sana)} dagi` };
+  const sk = tur === "akfa" && typeof skladSaqlangan === "function" ? skladSaqlangan() : null;
+  const tahrir = tur === "akfa" ? zl.diller_tahrir : zl.oyna_tahrir;
+  const kalit = tur + "|" + zl.id + "|" + imzo + "|" + JSON.stringify(tahrir || null) + "|" + regXesh(sk ? JSON.stringify(sk.qatorlar) : "");
+  if (!(kalit in regKerakKesh)) {
+    let r = null;
+    const eski = dtEskirdimi(imzo, tahrir) ? " ⚠ qoʻlda tahrir konstruksiya oʻzgarishidan oldin qilingan — Hujjatlarda tekshiring" : "";
+    try {
+      if (tur === "oyna") {
+        const y = oynaYakuniy(zl);
+        r = y.ok ? { qatorlar: y.ok.map((g) => ({ nomi: g.nomi, soni: g.soni, birlik: "dona" })), izoh: "oyna roʻyxati" + eski } : { xato: y.xato };
+      } else {
+        const d = HS.diller_jadvali(jsKopi(zl), null, sk ? jsKopi(sk.qatorlar) : null);
+        const q = JSON.parse(JSON.stringify(d.qatorlar));
+        r = { qatorlar: dtPdf(q, zl.diller_tahrir).map(({ nomi, soni, birlik }) => ({ nomi, soni, birlik })),
+          izoh: (zl.diller_kerak ? "zakaz oʻzgargan — hozir qayta hisoblandi" : "hozir hisoblandi (dillerga PDF hali chiqarilmagan)") + eski };
+      }
+    } catch (e) { r = { xato: (e && e.message) || String(e) }; }
+    regKerakKesh[kalit] = r;
+  }
+  return regKerakKesh[kalit];
+}
+// Qisqa xesh (sklad kesh kaliti uchun)
+function regXesh(m) { let h = 5381; for (let i = 0; i < m.length; i++) h = ((h << 5) + h + m.charCodeAt(i)) | 0; return m.length + ":" + h; }
+const regTurNomi = { yuk: "Yuk", kam: "Kam narsa", vazvrat: "Vazvrat" };
+function regTarkibHtml(x) {
+  const t = x.tarkib || [];
+  if (!t.length) return "";
+  const v = x.valyuta || "UZS";
+  return `<table class="hb-jad reg-tarkib">${t.map((q) => `<tr><td>${esc(q.nom)}</td><td class="son">${dtSon(q.soni)} ${esc(q.birlik || "")}</td>
+    <td class="son">${q.narx != null ? hbPul(q.narx, v) : ""}</td></tr>`).join("")}</table>`;
+}
+function regYozuvHtml(x) {
   const yet = (k) => (YETKAZUVCHILAR[k] || [k])[0];
-  const q = (z.xarajatlar || []).map((x) => x.yetkazuvchi
-    ? `<tr><td>${esc(yet(x.yetkazuvchi))} · ${regSana(x.sana)}${x.izoh ? ` · ${esc(x.izoh)}` : ""}</td><td class="son">${hbPul(x.summa, x.valyuta)}</td></tr>`
-    : `<tr><td>Boshqa · ${regSana(x.sana)}${x.izoh ? ` · ${esc(x.izoh)}` : ""}${x.kimga ? ` · ${esc(x.kimga)}` : ""}</td><td class="son">${hbPul(-x.summa, x.valyuta)}</td></tr>`).join("");
+  const nom = x.yetkazuvchi ? `${yet(x.yetkazuvchi)}${x.tur && x.tur !== "yuk" ? " · " + regTurNomi[x.tur] : ""}` : "Boshqa";
+  const summa = x.yetkazuvchi ? hbPul(x.summa, x.valyuta) : hbPul(-x.summa, x.valyuta);
+  const t = regTarkibHtml(x);
+  const sarlavha = `<span>${esc(nom)} · ${regSana(x.sana)}${x.izoh ? ` · ${esc(x.izoh)}` : ""}${x.kimga ? ` · ${esc(x.kimga)}` : ""}${t ? ` <small class="xira">▸ ${(x.tarkib || []).length} qator</small>` : ""}</span><b class="son">${summa}</b>`;
+  return t ? `<details class="reg-yozuv"><summary>${sarlavha}</summary>${t}</details>`
+    : `<div class="reg-yozuv">${sarlavha}</div>`;
+}
+function regSolishtirHtml(sarlavha, kerak, yuklar) {
+  if (!kerak) return `<p class="xira">${sarlavha}: kerak roʻyxati shu telefonda yoʻq (zakaz konstruktorda ochilmagan).</p>`;
+  if (kerak.xato) return `<p class="ogoh-t">⚠ ${sarlavha}: kerak roʻyxati hisoblanmadi — ${esc(kerak.xato)}</p>`;
+  const s = regSolishtir(kerak.qatorlar, yuklar);
+  if (!s.qatorlar.length) return "";
+  return `<details class="reg-sol"${s.farqli ? " open" : ""}><summary><b>${sarlavha}: kerak ↔ keldi</b> ${s.farqli ? `<span class="manfiy">⚠ ${s.farqli} ta farq</span>` : `<span class="xira">✓ mos</span>`}</summary>
+    <p class="xira">Kerak — ${esc(kerak.izoh)}.${s.tarkibsiz ? ` ${s.tarkibsiz} ta yozuv tarkibsiz (faqat summa) — keldi ga kirmadi.` : ""}</p>
+    <table class="hb-jad"><tr class="xira"><td>Nomi</td><td class="son">Kerak</td><td class="son">Keldi</td><td class="son">Farq</td></tr>
+    ${s.qatorlar.map((q) => `<tr class="${Math.abs(q.farq) > 1e-9 ? "farq" : ""}"><td>${esc(q.nom)}${q.yoq ? ' <small class="xira">roʻyxatda yoʻq</small>' : ""}</td>
+      <td class="son">${dtSon(q.kerak)}</td><td class="son">${dtSon(q.keldi)}</td><td class="son">${Math.abs(q.farq) > 1e-9 ? (q.farq > 0 ? "+" : "") + dtSon(q.farq) : "✓"} ${esc(q.birlik)}</td></tr>`).join("")}</table></details>`;
+}
+function regXarajat(z, h) {
+  const b = xarajatBloklar(z.xarajatlar);
+  const blok = (sar, r, jami) => `<h4 class="reg-blok">${sar}${r.length ? ` <span class="xira">${jami}</span>` : ""}</h4>${r.length ? r.map(regYozuvHtml).join("") : '<p class="xira">—</p>'}`;
+  const somda = (r) => som(Math.round(r.reduce((a, x) => a + (x.yetkazuvchi ? 1 : -1) * hbSom(x.summa, x.valyuta, x.kurs), 0)));
+  const usd = (r) => { const u = r.filter((x) => x.valyuta === "USD"); return u.length ? hbPul(Math.round(u.reduce((a, x) => a + hbSon(x.summa), 0) * 100) / 100, "USD") + " · " : ""; };
   const xh = zakazXodimHaqi(z, (hbMalumot && hbMalumot.stavkalar) || {});
   const n = regNatija(z, h, hbMalumot, {});
-  const tugma = z.id ? [regYozadi("yuk_yoz") ? `<button data-regyoz="akfa1" class="tugma">+ Akfa yuki</button><button data-regyoz="oyna" class="tugma">+ Oyna</button>` : "",
-    regYozadi("kassa_yoz") ? `<button data-regyoz="boshqa" class="tugma">+ Boshqa xarajat</button>` : ""].join("") : "";
-  return `<table class="hb-jad">${q || '<tr><td class="xira">Material yozilmagan</td></tr>'}
+  const zl = arxivOl().find((x) => x.id === z.uid);
+  const akfaYuk = bekorsiz(z.xarajatlar).filter((x) => x.yetkazuvchi && x.yetkazuvchi !== "oyna");
+  const oynaYuk = bekorsiz(z.xarajatlar).filter((x) => x.yetkazuvchi === "oyna");
+  const tg = (k, y, cls = "") => `<button data-regyoz="${k}" class="tugma${cls}">${y}</button>`;
+  const tugma = z.id ? [regYozadi("yuk_yoz") ? tg("akfa1", "+ Akfa yuki") + tg("kam", "+ Kam narsa") + tg("oyna", "+ Oyna") + tg("vazvrat", "+ Vazvrat") : "",
+    regYozadi("kassa_yoz") ? tg("boshqa", "+ Boshqa xarajat") : ""].join("") : "";
+  return `${blok("Akfa", b.akfa, usd(b.akfa) + somda(b.akfa))}
+    ${blok("Oyna", b.oyna, somda(b.oyna))}
+    ${blok("Boshqa xarajat", b.boshqa, somda(b.boshqa))}
+    ${blok("Vazvrat", b.vazvrat, usd(b.vazvrat) + somda(b.vazvrat))}
+    ${zl || akfaYuk.length ? regSolishtirHtml("Akfa", regKerak(zl, "akfa"), akfaYuk) : ""}
+    ${zl || oynaYuk.length ? regSolishtirHtml("Oyna", regKerak(zl, "oyna"), oynaYuk) : ""}
+    <table class="hb-jad">
       <tr class="qalin"><td>Material jami</td><td class="son">${som(z.xarajat_som || 0)}</td></tr>
       <tr><td>Xodim haqi (sex ${som(xh.sex)}, montaj ${som(xh.montaj)})</td><td class="son">${som(xh.sex + xh.montaj)}</td></tr>
       ${n.kafolatlar.map((k) => `<tr><td>Kafolat ${k.id} (${esc(holatNomi(k.holat))})</td><td class="son">${som(k.som)}</td></tr>`).join("")}</table>
@@ -134,12 +206,13 @@ function regYoz(t) {
   const z = regManba().zakazlar.find((x) => x.uid === regOchiq);
   if (!z || !z.id) return;
   hbTab = "kassa"; try { localStorage.setItem("hb_tab", hbTab); } catch (e) {}
-  kassaForma = t === "akfa1" || t === "oyna" ? "yuk" : t === "tolov" ? "kirim" : "chiqim";
+  kassaForma = ["akfa1", "oyna", "kam", "vazvrat"].includes(t) ? "yuk" : t === "tolov" ? "kirim" : "chiqim";
+  kassaTarkibBosh(kassaForma === "yuk" ? (t === "kam" || t === "vazvrat" ? t : "yuk") : "yuk");
   hbChiz(); kassaniChiz();
   const qoy = (id, v) => { const el = $(id); if (el) { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); } };
   qoy("kf-zakaz", z.id);
   if ($("kf-zakaz")) $("kf-zakaz").readOnly = true;
-  if (kassaForma === "yuk") { qoy("kf-yet", t); if (t === "oyna") qoy("kf-val", "UZS"); }
+  if (kassaForma === "yuk") { qoy("kf-yet", t === "oyna" ? "oyna" : "akfa1"); }
   else qoy("kf-kod", "1");
   const f = document.querySelector(".kassa-forma");
   if (f) { f.insertAdjacentHTML("afterbegin", `<p class="keng reg-izoh">Zakaz <b>${z.id}</b> · ${esc(z.mijoz || "")} — saqlangach Registratsiya tabida kartaga qayting.</p>`); f.scrollIntoView({ block: "start" }); }

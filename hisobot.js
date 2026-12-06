@@ -110,6 +110,12 @@ function hisobotTuz(d, o = {}) {
     const k = kod === "5" ? (String(h.kimga || "").trim() === "Akfa 2" ? "akfa2" : "akfa1") : kod === "6" ? "oyna" : null;
     if (k) qarzlar[k].tolandi += -hbValyutaga(h.summa, h.valyuta, h.kurs, qarzlar[k].valyuta);
   }
+  // Akfa vazvrat pulini naqd qaytarsa (kod 5 KIRIM, 2026-12-06): vazvrat qarzni kamaytirgan — pul qaytgani qarzni qayta oshiradi
+  for (const h of har) {
+    if (h.tur !== "kirim" || h.kassa === "eski" || String(h.kod) !== "5") continue;
+    const k = String(h.kimga || "").trim() === "Akfa 2" ? "akfa2" : "akfa1";
+    qarzlar[k].tolandi -= hbValyutaga(h.summa, h.valyuta, h.kurs, qarzlar[k].valyuta);
+  }
   for (const q of Object.values(qarzlar)) q.qarz = Math.round((q.olindi - q.tolandi) * 100) / 100;
   const xodimlar = xodimHaqi(d, hammasi);
 
@@ -255,6 +261,7 @@ function xodimHaqi(d, zakazlar) {
 // Kam boʻlsa — bori. m² 0 boʻlsa stavka null (taxminiy). Server _korxona_m2 bilan bir xil.
 function korxonaM2(d, oy) {
   const [y, m] = String(oy).split("-").map(Number);
+  if (!y || !m) return { rasxod: 0, m2: 0, stavka: null };   // bitgan sanasi yoʻq (eski yozuv) — taxminiy
   const bosh = new Date(Date.UTC(y, m - 12, 1)).toISOString().slice(0, 7), oxir = oy;
   const ich = (sana) => { const o = hbOy(sana); return o >= bosh && o <= oxir; };
   let rasxod = 0, m2 = 0;
@@ -429,5 +436,55 @@ function regNatija(z, h, d, o = {}) {
     kafolatlar, kafolat_som: kafolat, sof_kafolat_som: m.sof_som - kafolat, sof_kafolat_marja: ulush(m.sof_som - kafolat), ogohlar };
 }
 
-if (typeof module !== "undefined") module.exports = { regTuri, regQatorlar, regNatija, REJA_CHEGARA, hbBugunOy, hayriyaFoiz, hayriyaYil, HAYRIYA_FOIZ, qoldaQator, STAVKA_GURUH, hisobotTuz, oylikJadval, seriyaM2Jadval, xodimHaqi, zakazXodimHaqi, korxonaM2, zakazMarja, taxminiyMarja, guruhM2, seriyaGuruh, ishJamiM2,
+// ---------- Yuk tarkibi (1d, 2026-12-06) ----------
+// Tarkib summasi — server (0012 _tarkib_summa) bilan bir xil: hamma qatorda narx boʻlsa Σ round(soni × narx, 2), aks holda null
+// Yaxlitlash SQL round(numeric) kabi (0,5 — noldan uzoqqa): son avval 15 xonali oʻnli yozuvga, keyin siljitiladi (float xatosi yoʻqoladi)
+const sonYaxlit = (x, k) => { if (!x) return 0; const a = Number(Math.abs(x).toPrecision(15)); return Math.sign(x) * Number(Math.round(a + "e" + k) + "e-" + k); };
+const r2 = (x) => sonYaxlit(x, 2);
+function tarkibSumma(tarkib) {
+  const t = (tarkib || []).filter((q) => q && String(q.nom || "").trim());
+  if (!t.length || t.some((q) => q.narx === undefined || q.narx === null || q.narx === "" || !isFinite(Number(q.narx)))) return null;
+  return r2(t.reduce((a, q) => a + r2(sonYaxlit(hbSon(q.soni), 3) * hbSon(q.narx)), 0));   // soni 3 xona — server _tarkib kabi
+}
+// Bekor qilingan yozuvlar (asl va teskari) chiqarib tashlanadi
+function bekorsiz(yozuvlar) {
+  const b = new Set((yozuvlar || []).filter((x) => x.bekor_qilgan).map((x) => x.bekor_qilgan));
+  return (yozuvlar || []).filter((x) => !x.bekor_qilgan && !b.has(x.uuid));
+}
+// Zakaz xarajati bloklarga: akfa (yuk + kam), oyna, vazvrat, boshqa (kod 1 chiqim)
+function xarajatBloklar(xarajatlar) {
+  const r = { akfa: [], oyna: [], vazvrat: [], boshqa: [] };
+  for (const x of bekorsiz(xarajatlar)) {
+    if (!x.yetkazuvchi) r.boshqa.push(x);
+    else if (x.tur === "vazvrat" || hbSon(x.summa) < 0) r.vazvrat.push(x);
+    else r[x.yetkazuvchi === "oyna" ? "oyna" : "akfa"].push(x);
+  }
+  return r;
+}
+const nomKalit = (nom, birlik) => String(nom || "").trim().toLowerCase().replace(/\s+/g, " ") + "|" + String(birlik || "").trim().toLowerCase();
+// Kerak ↔ Keldi: kerak [{nomi|nom, soni, birlik}], yuklar — shu yetkazuvchi(lar) yozuvlari. Keldi = Σ yuk/kam tarkibi − vazvrat tarkibi.
+// Natija: [{nom, birlik, kerak, keldi, farq, yoq}] — kerak tartibida, keyin roʻyxatda yoʻqlari; farq = keldi − kerak
+function regSolishtir(kerak, yuklar) {
+  const m = new Map(), tartib = [];
+  const qator = (nom, birlik) => {
+    const k = nomKalit(nom, birlik);
+    if (!m.has(k)) { m.set(k, { nom: String(nom).trim(), birlik: String(birlik || "").trim(), kerak: 0, keldi: 0, yoq: true }); tartib.push(k); }
+    return m.get(k);
+  };
+  for (const q of kerak || []) { const x = qator(q.nomi ?? q.nom, q.birlik); x.kerak += hbSon(q.soni); x.yoq = false; }
+  let tarkibsiz = 0;
+  for (const y of bekorsiz(yuklar)) {
+    const t = y.tarkib || [];
+    if (!t.length) { tarkibsiz++; continue; }
+    const ishora = y.tur === "vazvrat" || hbSon(y.summa) < 0 ? -1 : 1;
+    for (const q of t) if (String(q.nom || "").trim()) qator(q.nom, q.birlik).keldi += ishora * hbSon(q.soni);
+  }
+  const yax = (x) => Math.round(x * 1000) / 1000;
+  const qatorlar = tartib.map((k) => m.get(k)).map((x) => ({ ...x, kerak: yax(x.kerak), keldi: yax(x.keldi), farq: yax(x.keldi - x.kerak) }))
+    .filter((x) => x.kerak || x.keldi);
+  qatorlar.sort((a, b) => a.yoq - b.yoq);
+  return { qatorlar, farqli: qatorlar.filter((x) => Math.abs(x.farq) > 1e-9).length, tarkibsiz };
+}
+
+if (typeof module !== "undefined") module.exports = { sonYaxlit, tarkibSumma, bekorsiz, xarajatBloklar, regSolishtir, regTuri, regQatorlar, regNatija, REJA_CHEGARA, hbBugunOy, hayriyaFoiz, hayriyaYil, HAYRIYA_FOIZ, qoldaQator, STAVKA_GURUH, hisobotTuz, oylikJadval, seriyaM2Jadval, xodimHaqi, zakazXodimHaqi, korxonaM2, zakazMarja, taxminiyMarja, guruhM2, seriyaGuruh, ishJamiM2,
   HB_KODLAR, KORXONA_KODLARI, M2_TURLARI, GURUHLAR, SERIYA_GURUH, YETKAZUVCHILAR };

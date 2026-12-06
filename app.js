@@ -1611,7 +1611,7 @@ $("arxiv").addEventListener("click", async (e) => {
     if (z) zakazniOch(JSON.stringify(z));
   } else if (d.dub) {
     const z = JSON.parse(JSON.stringify(a.find((x) => x.id === d.dub)));
-    for (const k of ["id", "raqam", "sana", "holat", "hisob_kitob", "narx_som", "versiya", "baza_id", "tolangan", "shartnoma", "montaj", "ochirilgan", "ish", "kesildi", "diller_tahrir"]) delete z[k];
+    for (const k of ["id", "raqam", "sana", "holat", "hisob_kitob", "narx_som", "versiya", "baza_id", "tolangan", "shartnoma", "montaj", "ochirilgan", "ish", "kesildi", "diller_tahrir", "oyna_tahrir", "diller_kerak"]) delete z[k];
     arxivTab = "yangi";
     zakazniOch(JSON.stringify(z));
   } else if (d.arxOchir) {
@@ -2063,6 +2063,9 @@ $("dl-oyna").addEventListener("click", (e) => {
   else if (el.dataset.dtQochir != null) { dlSaqla(dtQoshOchir(t, Number(el.dataset.dtQochir))); dlTahrirChiz(); }
   else if (el.id === "dlt-pdf") {
     dlSaqla(t);
+    // Zakaz kartasidagi "Kerak" uchun surat: dillerga shu roʻyxat berildi (sklad keyin oʻzgarsa ham kerak oʻzgarmaydi; tekshiruvchi, 2026-12-06)
+    zakaz.diller_kerak = { imzo: dtKImzo(zakaz), sana: new Date().toISOString().slice(0, 10), vaqt: Date.now(), qatorlar: dtPdf(dlHisob, zakaz.diller_tahrir).map(({ nomi, soni, birlik }) => ({ nomi, soni, birlik })) };
+    saqla("oxirgi_zakaz", JSON.stringify(zakaz));
     $("dl-oyna").hidden = true;
     const qator = dtPdf(dlHisob, zakaz.diller_tahrir).map((q, i) => `<tr><td>${i + 1}</td><td class="m-nom">${materialRasm(q.nomi)}<span>${esc(q.nomi)}</span></td><td class="son">${esc(dtSoniMatn(q))}</td></tr>`).join("");
     const ser = zakazSeriyalari();
@@ -2087,9 +2090,38 @@ $("dl-oyna").addEventListener("change", (e) => {
 
 // Oyna roʻyxati (foydalanuvchi, 2026-11-16): har "tur + qalinlik" alohida jadval, oʻz jami; oxirida umumiy jami
 $("oyna-pdf").addEventListener("click", () => {
-  const r = dillerOl("oyna_royxati");
+  // Konstruksiya tahrirdan keyin oʻzgargan boʻlsa — avval ogohlantirish (eski qoʻlda son jimgina ketmasin; tekshiruvchi, 2026-12-07)
+  if (dtEskirdimi(dtKImzo(zakaz), zakaz.oyna_tahrir)) { const a = oynaAsl(zakaz); if (!a.xato) { otAsl = a.ok; otChiz(); return; } }
+  oynaPdf();
+});
+// ---------- Oyna roʻyxati tahriri (1d, foydalanuvchi 2026-12-06): soni, oʻchirish, qoʻlda oyna (qoʻshimcha / singan).
+// zakaz.oyna_tahrir — diller_tahrir shakli (diller_tahrir.js dt* funksiyalari), qatorlar nomi = oynaNomi; qosh qatorida tur, qalinlik, en, boy.
+const oynaNomi = (g) => `${String(g.tur || "Oyna").trim()} ${son(Number(g.qalinlik) || 0, 1)} mm · ${son(Number(g.en) || 0, 1)} × ${son(Number(g.boy) || 0, 1)}`;
+// Hisobdagi oynalar (tahrirsiz): [{nomi, soni, birlik, _g}]
+function oynaAsl(z) {
+  const r = hsOl(() => HS.oyna_royxati(jsKopi(z)), "");
+  if (r.xato) return { xato: r.xato };
+  return { ok: JSON.parse(JSON.stringify(r.ok)).map((g) => ({ nomi: oynaNomi(g), soni: g.soni, birlik: "dona", _g: g })) };
+}
+// Tahrir qoʻllangan yakuniy roʻyxat: [{tur, qalinlik, en, boy, soni, m2, nomi}]
+function oynaYakuniy(z) {
+  const a = oynaAsl(z);
+  if (a.xato) return a;
+  const t = z.oyna_tahrir || dtYangi();
+  const r = dtQolla(a.ok, t).filter((q) => !q.ochirilgan && Number(q.soni) > 0).map((q) => {
+    if (!q.qoshilgan) return Number(q.soni) === Number(q._g.soni) ? { ...q._g, nomi: q.nomi }
+      : { ...q._g, soni: Number(q.soni), m2: Math.round(q._g.en * q._g.boy * Number(q.soni) / 10) / 1000, nomi: q.nomi };
+    const x = t.qosh[q.qi] || {};
+    const yx = (v) => (Number(v) > 0 && HS.oyna_yaxlit ? Number(HS.oyna_yaxlit(Number(v))) : Number(v) || 0);   // hisobdagi kabi 0,5 sm ga
+    const en = yx(x.en), boy = yx(x.boy);
+    return { tur: String(x.tur || "").trim(), qalinlik: Number(x.qalinlik) || 0, en, boy, soni: Number(q.soni), m2: Math.round(en * boy * Number(q.soni) / 10) / 1000, nomi: q.nomi, qolda: true };
+  }).filter((g) => g.en > 0 && g.boy > 0);
+  return { ok: r };
+}
+function oynaPdf() {
+  const r = oynaYakuniy(zakaz);
   if (r.xato) { alert("Oyna roʻyxati chiqmadi: " + r.xato); return; }
-  const g = JSON.parse(JSON.stringify(HS.oyna_guruhlari(jsKopi(r.ok))));
+  const g = JSON.parse(JSON.stringify(HS.oyna_guruhlari(jsKopi(r.ok.map(({ tur, qalinlik, en, boy, soni, m2 }) => ({ tur, qalinlik, en, boy, soni, m2 }))))));
   chopEt(`<div class="dl ol">
     <div class="p-sarlavha">Oyna (steklopaket) — ${esc(zakazNomi())}</div>
     <div>Sana: ${new Date().toISOString().slice(0, 10)} · oʻlcham sm, 0,5 sm ga yaxlitlangan</div>
@@ -2099,6 +2131,90 @@ $("oyna-pdf").addEventListener("click", () => {
       <tr class="ol-jami"><td></td><td><b>Jami</b></td><td class="son"><b>${x.soni}</b></td><td class="son"><b>${son(x.m2, 3)}</b></td></tr></table></div>`).join("")}
     <div class="ol-umumiy"><span>Hammasi${g.guruhlar.length > 1 ? ` (${g.guruhlar.length} tur)` : ""}</span><b>${g.soni} dona · ${son(g.m2, 3)} m²</b></div></div>`,
   `Oyna ${zakazNomi()}`);
+}
+const otTahrir = () => zakaz.oyna_tahrir || dtYangi();
+let otKechChiz = false;
+let otAsl = [];
+function otSaqla(t) {
+  zakaz.oyna_tahrir = dtBoshmi(t) ? { ...dtYangi(), vaqt: Date.now() } : t;   // boʻsh ham vaqt bilan (ziddiyatda eski qaytmasin)
+  saqla("oxirgi_zakaz", JSON.stringify(zakaz));
+}
+function otChiz(fokus) {
+  const t = otTahrir();
+  if (dtEskirdimi(dtKImzo(zakaz), t)) {
+    dlOyna(`<h2>Konstruksiya oʻzgargan</h2><p>Oyna roʻyxati qayta hisoblandi. Qoʻlda oʻzgartirilgan qatorlar:</p>
+      <ul class="dlt-ozgar">${dtOzgarishlar(t, otAsl).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      <div class="tugmalar dlt-tanlov"><button id="ot-tashla" class="tugma">Tashlab yuborish</button><button id="ot-saqla" class="tugma asosiy">Qoʻlda oʻzgarishlarni saqlash</button></div>`);
+    return;
+  }
+  const turlar = [...new Set(otAsl.map((q) => q._g.tur).filter(Boolean))];
+  const qatorlar = dtQolla(otAsl, t);
+  dlOyna(`<h2>Oyna roʻyxati — tahrir</h2>
+    <p class="xira">Sonini oʻzgartiring, 🗑 bilan oʻchiring yoki qoʻshimcha / singan oynani qoʻlda qoʻshing (sm).</p>
+    <datalist id="ot-turlar">${turlar.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+    <div class="dlt-royxat">${qatorlar.map((q, i) => {
+      if (q.qoshilgan) {
+        const x = t.qosh[q.qi] || {};
+        return `<div class="dlt-q qolda qoshilgan ot-q"><span class="dlt-i">${i + 1}</span>
+          <span class="ot-olcham"><input class="ot-tur" data-ot-q="${q.qi}" data-ot-m="tur" list="ot-turlar" value="${esc(x.tur || "")}" placeholder="Turi (Oq+oq …)" aria-label="Turi">
+          <label>Eni<input data-ot-q="${q.qi}" data-ot-m="en" inputmode="decimal" value="${x.en ? dtSon(x.en) : ""}" placeholder="sm" aria-label="Eni, sm"></label>
+          <label>Boʻyi<input data-ot-q="${q.qi}" data-ot-m="boy" inputmode="decimal" value="${x.boy ? dtSon(x.boy) : ""}" placeholder="sm" aria-label="Boʻyi, sm"></label>
+          <label>Soni<input data-ot-q="${q.qi}" data-ot-m="soni" inputmode="decimal" value="${dtSon(q.soni)}" aria-label="Soni"></label>
+          <label>mm<input data-ot-q="${q.qi}" data-ot-m="qalinlik" inputmode="decimal" value="${x.qalinlik ? dtSon(x.qalinlik) : ""}" placeholder="24" aria-label="Qalinlik, mm"></label>
+          <em class="dlt-belgi">qoʻlda</em></span>
+          <button class="dlt-t" data-ot-qochir="${q.qi}" aria-label="Oʻchirish">🗑</button></div>`;
+      }
+      return `<div class="dlt-q${q.qolda ? " qolda" : ""}${q.ochirilgan ? " ochir" : ""}"><span class="dlt-i">${i + 1}</span>
+        <span class="dlt-nom"><span>${esc(q.nomi)}${q.qolda ? ` <em class="dlt-belgi">${q.ochirilgan ? "oʻchirilgan" : `qoʻlda · hisob: ${dtSon(q.asl_soni)}`}</em>` : ""}</span></span>
+        <span class="dlt-son"><input data-ot-son="${esc(q.kalit)}" inputmode="decimal" value="${dtSon(q.soni)}" aria-label="Soni"${q.ochirilgan ? " disabled" : ""}><span class="dlt-bir">dona</span></span>
+        ${q.qolda ? `<button class="dlt-t" data-ot-qaytar="${esc(q.kalit)}" aria-label="Hisobdagiga qaytarish">↶</button>` : `<button class="dlt-t" data-ot-ochir="${esc(q.kalit)}" aria-label="Oʻchirish">🗑</button>`}</div>`;
+    }).join("")}</div>
+    <button id="ot-qosh" class="tugma keng">+ Oyna qoʻshish</button>
+    <div class="tugmalar"><button id="ot-yop" class="tugma">Yopish</button><button id="ot-pdf" class="tugma asosiy">📄 PDF</button></div>`);
+  if (fokus) { const el = $("dl-quti").querySelector(fokus); if (el) el.focus(); }
+}
+$("oyna-tahrir").addEventListener("click", () => {
+  const a = oynaAsl(zakaz);
+  if (a.xato) { alert("Oyna roʻyxati chiqmadi: " + a.xato); return; }
+  otAsl = a.ok;
+  otChiz();
+});
+$("dl-oyna").addEventListener("click", (e) => {
+  const el = e.target.closest("button");
+  if (!el || !/^ot-/.test(el.id || "") && !Object.keys(el.dataset).some((k) => /^ot[A-Z]/.test(k))) { if (otKechChiz) { otKechChiz = false; otChiz(); } return; }
+  otKechChiz = false;
+  const t = otTahrir(), imzo = dtKImzo(zakaz);
+  if (el.id === "ot-saqla") { otSaqla(dtSaqla(t, otAsl, imzo)); otChiz(); }
+  else if (el.id === "ot-tashla") { otSaqla(dtYangi()); otChiz(); }
+  else if (el.id === "ot-yop") { otSaqla(t); $("dl-oyna").hidden = true; }
+  else if (el.id === "ot-qosh") {
+    dtQosh(t, otAsl, { nomi: "", soni: 1, birlik: "dona" }, imzo);
+    const g0 = (otAsl[0] || {})._g || {}, x = t.qosh[t.qosh.length - 1];   // tur va qalinlik — zakazdagi birinchi oynadan
+    Object.assign(x, { tur: g0.tur || "", qalinlik: g0.qalinlik || 0 });
+    otSaqla(t); otChiz(`[data-ot-q="${t.qosh.length - 1}"][data-ot-m="en"]`); }
+  else if (el.dataset.otOchir != null) { otSaqla(dtOchir(t, otAsl, el.dataset.otOchir, imzo)); otChiz(); }
+  else if (el.dataset.otQaytar != null) { otSaqla(dtQaytar(t, el.dataset.otQaytar)); otChiz(); }
+  else if (el.dataset.otQochir != null) { otSaqla(dtQoshOchir(t, Number(el.dataset.otQochir))); otChiz(); }
+  else if (el.id === "ot-pdf") { otSaqla(t); $("dl-oyna").hidden = true; oynaPdf(); }
+});
+$("dl-oyna").addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.dataset.otSon == null && el.dataset.otQ == null) return;
+  const t = otTahrir(), imzo = dtKImzo(zakaz);
+  if (el.dataset.otSon != null) {
+    const v = dlSon(el.value);
+    if (v != null) otSaqla(dtSoniYoz(t, otAsl, el.dataset.otSon, v, imzo));
+    if (dlBosilmoqda) otKechChiz = true; else otChiz();   // son yozib darrov tugma bosilsa — bosish yoʻqolmasin (qayta chizish click da)
+    return;
+  }
+  const i = Number(el.dataset.otQ), m = el.dataset.otM, x = t.qosh[i];
+  if (!x) return;
+  if (m === "tur") x.tur = el.value.trim();
+  else { const v = dlSon(el.value); if (v == null) return; x[m] = v; }
+  x.nomi = oynaNomi(x);
+  if (m === "soni") x.soni = Number(x.soni);
+  t.vaqt = Date.now();
+  otSaqla(t);
 });
 
 $("orqaga").addEventListener("click", () => history.back());

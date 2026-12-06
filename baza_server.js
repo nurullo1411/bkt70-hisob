@@ -23,11 +23,12 @@ function bsKurs(kurslar, umumiy, bugun) {
 function bsHarakat(h) {
   return { uuid: h.kalit, vaqt: h.vaqt, sana: h.sana, kassa: h.kassa, tur: h.tur, summa: Number(h.summa), valyuta: h.valyuta, kurs: bsSon(h.kurs),
     kod: h.kod, zakaz: h.zakaz_raqam ?? "", zakaz_uid: h.zakaz_uid || "", kimga: h.kimga || "", izoh: h.izoh || "", kim: h.kim || "",
-    juft: h.juft || "", bekor_qilgan: h.bekor_qilgan || "", manba: h.manba || "" };
+    juft: h.juft || "", bekor_qilgan: h.bekor_qilgan || "", manba: h.manba || "", tarkib: Array.isArray(h.tarkib) ? h.tarkib : [] };
 }
 function bsYuk(y) {
   return { uuid: y.kalit, vaqt: y.vaqt, sana: y.sana, yetkazuvchi: y.yetkazuvchi, zakaz: y.zakaz_raqam ?? "", zakaz_uid: y.zakaz_uid || "",
-    summa: Number(y.summa), valyuta: y.valyuta, kurs: bsSon(y.kurs), izoh: y.izoh || "", kim: y.kim || "", bekor_qilgan: y.bekor_qilgan || "", manba: y.manba || "" };
+    summa: Number(y.summa), valyuta: y.valyuta, kurs: bsSon(y.kurs), izoh: y.izoh || "", kim: y.kim || "", bekor_qilgan: y.bekor_qilgan || "", manba: y.manba || "",
+    tur: y.tur || (Number(y.summa) < 0 && !y.bekor_qilgan ? "vazvrat" : "yuk"), tarkib: Array.isArray(y.tarkib) ? y.tarkib : [] };
 }
 // Zakaz → Baza zakazJavob shakli (zakaz_baza.js bazadanQoy shuni kutadi). Pulsiz rolda summa, tolangan yoʻq.
 function bsZakazJavob(z) {
@@ -63,6 +64,7 @@ function bsQoshYozuv(y, raqamUid) {
   const s = { kalit: y.uuid, tur: y.tur, sana: y.sana, kassa: y.kassa, summa: Number(y.summa), kurs: Number(y.kurs), izoh: y.izoh || "", kimga: y.kimga || "" };
   if (y.tur === "ayirboshlash") { s.kassa2 = y.kassa2; s.summa2 = Number(y.summa2); }
   else s.kod = String(y.kod);
+  if (y.tur === "chiqim" && Array.isArray(y.tarkib) && y.tarkib.length) s.tarkib = y.tarkib;   // 0012
   if (y.zakaz !== undefined && y.zakaz !== "" && y.zakaz !== null) {
     const u = raqamUid[String(y.zakaz)];
     if (!u) return { xato: `zakaz ID ${y.zakaz} topilmadi` };
@@ -73,6 +75,9 @@ function bsQoshYozuv(y, raqamUid) {
 function bsYukYozuv(y, raqamUid) {
   if (!bsKursYaroqli(y.kurs)) return { xato: "kurs 1 000 – 100 000 oraligʻida boʻlishi kerak" };
   const s = { kalit: y.uuid, yetkazuvchi: y.yetkazuvchi, sana: y.sana, summa: Number(y.summa), valyuta: y.valyuta, kurs: Number(y.kurs), izoh: y.izoh || "" };
+  // 0012: tur (yuk|kam|vazvrat), tarkib; vazvrat summasi manfiy — eski server uni rad etadi (qarzga qoʻshilib ketmaydi)
+  if (y.tur && y.tur !== "yuk") s.tur = y.tur;
+  if (Array.isArray(y.tarkib) && y.tarkib.length) s.tarkib = y.tarkib;
   if (y.zakaz !== undefined && y.zakaz !== "" && y.zakaz !== null) {
     const u = raqamUid[String(y.zakaz)];
     if (!u) return { xato: `zakaz ID ${y.zakaz} topilmadi` };

@@ -108,9 +108,27 @@ async function zakazlarniYubor() {
           dtQayta = JSON.stringify(dt || null) !== JSON.stringify(r.server.zakaz.diller_tahrir || null);
           if (dt) r.server.zakaz.diller_tahrir = dt;
         }
+        // Oyna roʻyxati tahriri (1d) — xuddi shunday, keyinroq qilingani
+        let ot = null, otQayta = false;
+        if (r.server && r.server.zakaz && typeof dtBirlashtir === "function" && (z.oyna_tahrir || r.server.zakaz.oyna_tahrir)) {
+          ot = dtBirlashtir(r.server.zakaz.oyna_tahrir, z.oyna_tahrir);
+          otQayta = JSON.stringify(ot || null) !== JSON.stringify(r.server.zakaz.oyna_tahrir || null);
+          if (ot) r.server.zakaz.oyna_tahrir = ot;
+        }
+        // Dillerga roʻyxat surati (kerak): yangirogʻi
+        let dk = null, dkQayta = false;
+        if (r.server && r.server.zakaz && (z.diller_kerak || r.server.zakaz.diller_kerak)) {
+          dk = dtBirlashtir(r.server.zakaz.diller_kerak, z.diller_kerak);
+          dkQayta = JSON.stringify(dk || null) !== JSON.stringify(r.server.zakaz.diller_kerak || null);
+          if (dk) r.server.zakaz.diller_kerak = dk;
+        }
         bazadanQoy(r.server, true);
         zNavbatYoz(zNavbat().filter((x) => x !== id));
-        if (qayta || dtQayta) { zakazgaYoz(id, { ...(qayta ? { kesildi: birga } : {}), ...(dtQayta ? { diller_tahrir: dt } : {}) }); zakazNavbatga(id); }
+        if (qayta || dtQayta || otQayta || dkQayta) {
+          zakazgaYoz(id, { ...(qayta ? { kesildi: birga } : {}), ...(dtQayta ? { diller_tahrir: dt } : {}), ...(otQayta ? { oyna_tahrir: ot } : {}),
+            ...(dkQayta ? { diller_kerak: dk } : {}) });
+          zakazNavbatga(id);
+        }
         continue;
       }
       else {

@@ -1723,3 +1723,30 @@ body .sz-oynalar .sz-oyna.faol { background: rgba(13, 71, 161, .1); color: var(-
 .reg-tugmalar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .reg-tugmalar .tugma { flex: 1 1 130px; }
 .reg-izoh { background: color-mix(in srgb, var(--asosiy) 12%, transparent); border-radius: 8px; padding: 6px 8px; margin: 0 0 4px; }
+
+/* 1d: zakaz kartasi — chizma rasmlari, xarajat bloklari, kerak ↔ keldi; kassa tarkibi; oyna tahriri */
+.reg-chizmalar { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.reg-chizma { margin: 0; border: 1px solid var(--chiziq); border-radius: 10px; padding: 6px; background: var(--karta); }
+.reg-rasm svg { width: 100%; height: auto; max-height: 180px; display: block; }
+.reg-chizma figcaption { font-size: 12px; margin-top: 4px; }
+.reg-blok { margin: 14px 0 4px; font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
+.reg-yozuv { border-bottom: 1px solid var(--chiziq); padding: 7px 2px; font-size: 13px; }
+div.reg-yozuv, .reg-yozuv summary { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.reg-yozuv summary { cursor: pointer; list-style: none; }
+.reg-yozuv summary::-webkit-details-marker { display: none; }
+.reg-yozuv summary small { margin-left: auto; }
+.reg-tarkib { margin: 6px 0 2px 10px; font-size: 12px; }
+.reg-sol { margin: 12px 0; border: 1px solid var(--chiziq); border-radius: 10px; padding: 8px 10px; }
+.reg-sol summary { cursor: pointer; display: flex; gap: 8px; justify-content: space-between; }
+.reg-sol tr.farq td { background: color-mix(in srgb, #ef4444 12%, transparent); font-weight: 600; }
+.kt-blok { border: 1px dashed var(--chiziq); border-radius: 10px; padding: 8px; }
+.kt-blok summary { cursor: pointer; }
+.kt-q { display: grid; grid-template-columns: 1fr 58px 52px 70px 36px; gap: 4px; margin-top: 6px; }
+.kt-q input { min-width: 0; padding: 8px 6px; }
+.kt-tugmalar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dlt-q.ot-q { grid-template-columns: 22px 1fr 40px; }
+.ot-olcham { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 6px; align-items: end; }
+.ot-olcham .ot-tur, .ot-olcham em { grid-column: 1 / -1; }
+.ot-olcham label { display: flex; flex-direction: column; font-size: 11px; color: var(--xira); gap: 2px; }
+.ot-olcham input { width: 100%; min-width: 0; padding: 6px; }
+.reg-yozuv summary, div.reg-yozuv { font-size: 13px; font-weight: normal; }
