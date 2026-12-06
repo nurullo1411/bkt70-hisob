@@ -715,7 +715,10 @@ button.plitka { font: inherit; font-size: 14px; font-weight: 600; }
 .kassa-h.yuk { border-left-color: var(--urgu); }
 .panjara.ish { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .ish-ser-bosh { font-size: 12px; color: var(--xira); margin-bottom: 4px; }
-.ish-ser-qator { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.5fr) minmax(0, 0.9fr) auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+.ish-ser-qator { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+.ish-ser-narx { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--xira); }
+.ish-ser-qator .ish-ser-narx:first-of-type { grid-column: 1; }
+.ish-ser-qator .ish-ser-narx:last-of-type { grid-column: 2 / 4; }
 .ish-ser-qator input, .ish-ser-qator select { min-width: 0; font: inherit; color: var(--matn); background: var(--fon); border: 1px solid var(--chiziq); border-radius: 8px; padding: 8px; }
 .ish-ser-qator input[readonly] { background: transparent; border-color: transparent; padding-left: 0; }
 .ish-ser .tugmalar { margin-top: 2px; }

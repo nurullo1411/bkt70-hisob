@@ -88,7 +88,11 @@ function bsZakazPz(d) {
   for (const k of ["grux", "mantajchi", "bitish"]) if (d[k]) ish[k] = String(d[k]);
   // seriya boʻyicha m² (0008): [{nom, guruh, m2}]; avto — konstruktordan
   if (Array.isArray(d.seriyalar)) ish.seriyalar = d.seriyalar.filter((x) => x && String(x.nom || "").trim() && isFinite(Number(x.m2)) && Number(x.m2) >= 0)
-    .map((x) => ({ nom: String(x.nom).trim().slice(0, 40), guruh: ["termo", "engelberg", "pvx", "aldoks", "exclusive"].includes(x.guruh) ? x.guruh : null, m2: Number(x.m2) }));
+    .map((x) => {
+      const r = { nom: String(x.nom).trim().slice(0, 40), guruh: ["termo", "engelberg", "pvx", "aldoks"].includes(x.guruh) ? x.guruh : null, m2: Number(x.m2) };
+      if (!r.guruh) for (const k of ["sex", "montaj"]) if (x[k] !== undefined && x[k] !== "" && isFinite(Number(x[k])) && Number(x[k]) >= 0) r[k] = Number(x[k]);
+      return r;
+    });
   if (d.m2_avto) ish.m2_avto = true;
   const malumot = { ...z };
   for (const k of ["tolangan", "versiya", "baza_id"]) delete malumot[k];

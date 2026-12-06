@@ -20,10 +20,16 @@ const GURUHLAR = { termo: "Termo", engelberg: "Engelberg", pvx: "PVX", aldoks: "
 const SERIYA_GURUH = { "Termo 70": "termo", "BKT-57": "termo", "EWDT-70": "termo", "EWDT-80": "termo", "Engelberg 7000": "engelberg", "7600 Engelberg": "engelberg",
   "6000 QVT": "pvx", "6000 Trio": "pvx", "7000 AKFA": "pvx", "6500 PENTA": "pvx", "Aldoks": "aldoks" };
 const seriyaGuruh = (nom) => SERIYA_GURUH[nom] || null;
-// seriyalar [{nom, guruh, m2}] → {m2_termo, …} (guruh jami)
+// Stavkali seriya guruhlari (⚙ da bir marta, hammaga bir xil). Ilovada yoʻq seriya — qoʻlda, narxi zakazda (foydalanuvchi, 2026-12-06).
+const STAVKA_GURUH = ["termo", "engelberg", "pvx", "aldoks"];
+const qoldaQator = (x) => !STAVKA_GURUH.includes(x && x.guruh);
+// seriyalar [{nom, guruh, m2, sex?, montaj?}] → {m2_termo, …}; qoʻlda seriyalar jami — m2_exclusive (eski Nachalnik "Exclusive" ustuni bilan bir kalit)
 function guruhM2(seriyalar) {
   const r = {};
-  for (const x of seriyalar || []) if (GURUHLAR[x.guruh]) r["m2_" + x.guruh] = Math.round(((r["m2_" + x.guruh] || 0) + hbSon(x.m2)) * 100) / 100;
+  for (const x of seriyalar || []) {
+    const k = qoldaQator(x) ? "m2_exclusive" : "m2_" + x.guruh;
+    r[k] = Math.round(((r[k] || 0) + hbSon(x.m2)) * 100) / 100;
+  }
   return r;
 }
 const ishJamiM2 = (z) => M2_TURLARI.filter(([k]) => k !== "dona").reduce((a, [k]) => a + hbSon(z[k]), 0);
@@ -148,9 +154,10 @@ function hisobotTuz(d, o = {}) {
 }
 
 // Xodim haqi (foydalanuvchi, 2026-11-08; 2026-12-06 Nachalnik shakli): bitgan ish m² × stavka. Sex haqi — sex tugaganda guruhga, montaj — montaj tugaganda montajchiga.
-// Sex stavkasi firma boʻyicha (termo, engelberg, pvx, aldoks); montaj — montajchi boʻyicha (stavkalar.montajchi["Mantaj 1"].termo), yoʻq boʻlsa umumiy.
-// Exclusive va dona — zakazdagi narx (ish.exclusive_sex …); Exclusive montaji yozilmasa — montajchining Termo stavkasi.
-// Muzlatish (0008): sex tugaganda sex_stavka, montaj tugaganda montaj_stavka (butun jadval, montajchi oʻqishda tanlanadi). Yoʻq boʻlsa — hozirgi.
+// Stavka (sex, montaj) guruh boʻyicha: termo, engelberg, pvx, aldoks — ⚙ da.
+// Dona — zakazdagi narx (ish.dona_sex, dona_montaj); eski zakazda Exclusive narxi (exclusive_sex …).
+// Stavka hamma guruh va montajchiga bir xil (foydalanuvchi, 2026-12-06). Ilovada yoʻq seriya — zakazda oʻz narxi (yozilmasa 0 va ⚠).
+// Muzlatish: sex tugaganda sex_stavka, montaj tugaganda montaj_stavka (+ qoʻlda seriya narxlari "qolda"). Yoʻq boʻlsa — hozirgi.
 // 0006 shakli (engelberg kaliti yoʻq): 0 qiymat muzlatilmagan deb olinadi (oʻsha paytda PVX/Aldoks stavkasi berilmagan edi).
 // Eski zakaz (Nachalnik dan nachalnik_haq) — qatʼiy summa. Toʻlangan — kassa kod 8 chiqim, "Kimga" = guruh nomi; Registratsiyadan koʻchgan (eski) 2026 toʻlovlari —
 // Nachalnik haqi qoʻyilgan boʻlsa (aks holda eski toʻlov hisoblanmagan haqqa qarshi turib, qarzni buzadi).
@@ -180,28 +187,32 @@ function zakazXodimHaqi(z, hozir = {}) {
     return x != null ? x : hbSon(hozir[t] && hozir[t].sex);
   };
   const mj = z.mantajchi || "";
-  const jad = ms && !eskiShakl(ms) ? ms : null;   // muzlatilgan montaj jadvali (0008)
-  const mjJad = jad ? jad.montajchi || {} : hozir.montajchi || {};
+  const jad = ms && !eskiShakl(ms) ? ms : null;   // muzlatilgan montaj (0008)
   if (z.montaj && SEXDAN_KEYIN.includes(z.holat) && !mj && !reg) ogoh.push("montajchi tanlanmagan");
-  else if (mj && Object.keys(mjJad).length && !mjJad[mj]) ogoh.push(`${mj} stavkasi yoʻq — umumiy olindi`);
-  if (hbSon(z.m2_exclusive) > 0 && !sexSt("exclusive") && !reg) ogoh.push("Exclusive sex narxi yozilmagan");
+  // Qoʻlda seriyalar (ilovada yoʻq): m² × oʻz narxi (zakazda); muzlagan narx (qolda: {nom: narx}) — 0 boʻlsa zakazdagi
+  const qolda = (Array.isArray(z.seriyalar) ? z.seriyalar : []).filter(qoldaQator);
+  const qNarx = (x, muzO, k) => { const f = muzO && muzO.qolda && hbSon(muzO.qolda[x.nom]); return f || hbSon(x[k]); };
+  let qSex = 0, qMon = 0;
+  for (const x of qolda) {
+    const sx = qNarx(x, ss, "sex"), mn = qNarx(x, jad, "montaj");
+    if (!reg && hbSon(x.m2) > 0 && (!sx || (z.montaj && !mn))) ogoh.push(`${x.nom || "seriya"}: narx yozilmagan`);
+    qSex += hbSon(x.m2) * sx; qMon += hbSon(x.m2) * mn;
+  }
+  // qoʻlda qatorlar boʻlmasa — eski shakl: m2_exclusive × exclusive narxi (yozilmasa 0 va ⚠)
+  if (!qolda.length && hbSon(z.m2_exclusive) > 0 && !sexSt("exclusive") && !reg) ogoh.push("Exclusive narxi yozilmagan");
   if (hbSon(z.dona) > 0 && !sexSt("dona") && !reg) ogoh.push("dona narxi yozilmagan");
   const monSt = (t) => {
-    if (!jad && ms) {   // 0006 shaklida muzlagan: >0 (yoki reg- zakazda 0) — oʻsha, montajchi jadvaliga qaralmaydi
+    if (!jad && ms) {   // 0006 shaklida muzlagan: >0 (yoki reg- zakazda 0) — oʻsha
       const x = muzQiymat(ms, t);
       if (x != null && (x > 0 || reg)) return x;
     }
     if (t === "dona") return jad && hbSon(jad.dona) ? hbSon(jad.dona) : hbSon(z.dona_montaj);
-    if (t === "exclusive") {
-      const x = jad && jad.exclusive != null && jad.exclusive !== "" ? jad.exclusive : z.exclusive_montaj;
-      if (x != null && x !== "") return hbSon(x);
-      return monSt("termo");   // yozilmagan — montajchining Termo stavkasi (foydalanuvchi, 2026-12-06)
-    }
-    const m = mjJad[mj];
-    return m && m[t] != null ? hbSon(m[t]) : jad ? hbSon(jad[t]) : hbSon(hozir[t] && hozir[t].montaj);
+    if (t === "exclusive") return jad && hbSon(jad.exclusive) ? hbSon(jad.exclusive) : hbSon(z.exclusive_montaj);
+    return jad ? hbSon(jad[t]) : hbSon(hozir[t] && hozir[t].montaj);
   };
-  const haq = (f) => Object.entries(STAVKA_TURI).reduce((a, [t, k]) => a + hbSon(z[k]) * f(t), 0);
-  const sex = Math.round(haq(sexSt)), montaj = z.montaj ? Math.round(haq(monSt)) : 0;
+  const turlar = Object.entries(STAVKA_TURI).filter(([t]) => !(t === "exclusive" && qolda.length));
+  const haq = (f) => turlar.reduce((a, [t, k]) => a + hbSon(z[k]) * f(t), 0);
+  const sex = Math.round(haq(sexSt) + qSex), montaj = z.montaj ? Math.round(haq(monSt) + qMon) : 0;
   return { sex, montaj, sex_roy: [{ kim: z.grux || "Guruh belgilanmagan", summa: sex }], montaj_roy: [{ kim: mj || "Montajchi belgilanmagan", summa: montaj }], qatiy: false, ogoh };
 }
 function xodimHaqi(d, zakazlar) {
@@ -262,7 +273,9 @@ function taxminiyMarja(z, ms = {}) {
   const shartnoma = hbSon(z.shartnoma_som), xod = ms.xodim || {};
   let xodim = 0;
   for (const t of ["termo", "engelberg", "pvx", "aldoks"]) xodim += hbSon(z["m2_" + t]) * hbSon(xod[t]);
-  xodim += hbSon(z.m2_exclusive) * (hbSon(z.exclusive_sex) + (z.exclusive_montaj != null && z.exclusive_montaj !== "" ? hbSon(z.exclusive_montaj) : hbSon(ms.termo_montaj)));
+  const qolda = (Array.isArray(z.seriyalar) ? z.seriyalar : []).filter(qoldaQator);
+  if (qolda.length) for (const x of qolda) xodim += hbSon(x.m2) * (hbSon(x.sex) + hbSon(x.montaj));
+  else xodim += hbSon(z.m2_exclusive) * (hbSon(z.exclusive_sex) + hbSon(z.exclusive_montaj));
   xodim += hbSon(z.dona) * (hbSon(z.dona_sex) + hbSon(z.dona_montaj));
   const ks = ms.korxona_stavka == null ? null : hbSon(ms.korxona_stavka);
   const korx = ks == null ? 0 : ishJamiM2(z) * ks;
@@ -301,5 +314,5 @@ function oylikJadval(d, yil, kurs) {
   return oylar;
 }
 
-if (typeof module !== "undefined") module.exports = { hisobotTuz, oylikJadval, seriyaM2Jadval, xodimHaqi, zakazXodimHaqi, korxonaM2, zakazMarja, taxminiyMarja, guruhM2, seriyaGuruh, ishJamiM2,
+if (typeof module !== "undefined") module.exports = { qoldaQator, STAVKA_GURUH, hisobotTuz, oylikJadval, seriyaM2Jadval, xodimHaqi, zakazXodimHaqi, korxonaM2, zakazMarja, taxminiyMarja, guruhM2, seriyaGuruh, ishJamiM2,
   HB_KODLAR, KORXONA_KODLARI, M2_TURLARI, GURUHLAR, SERIYA_GURUH, YETKAZUVCHILAR };

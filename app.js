@@ -1437,35 +1437,60 @@ document.querySelectorAll("[data-montaj]").forEach((b) => b.addEventListener("cl
   saqla("oxirgi_zakaz", JSON.stringify(zakaz)); hisobKitobniChiz();
 }));
 // ---------- Ish: seriya boʻyicha m² (foydalanuvchi, 2026-12-06) ----------
-// Avto — konstruktordan; tahrirlansa ish.seriyalar ga yoziladi. Ilovada yoʻq seriya qoʻlda (nomi, guruhi) — nomi keyingi safar roʻyxatda.
-function seriyaQolda() { try { return JSON.parse(ol("seriya_qolda") || "{}"); } catch (e) { return {}; } }
+// Avto — konstruktordan; tahrirlansa ish.seriyalar ga yoziladi. Ilovada yoʻq seriya qoʻlda: nomi, m², sex va montaj narxi (1 m², shu zakaz uchun;
+// ega va buxgalter yozadi). Nom keyingi safar roʻyxatda, oxirgi narxi oʻzi qoʻyiladi.
+function seriyaQolda() {
+  try { const q = JSON.parse(ol("seriya_qolda") || "{}"); for (const k in q) if (typeof q[k] !== "object") q[k] = {}; return q; } catch (e) { return {}; }
+}
+const ishNarxKor = () => !bazaUlangan() || zakazBazaRuxsat("summa_ozgar");
 function ishSeriyaRoy() {
   const s = ishSeriyalar(zakaz), i = zakaz.ish || {};
   if (s.seriyalar) return s;
   // koʻchgan zakaz: Nachalnik guruh m² i guruh nomi bilan
-  return { seriyalar: ISH_M2.filter((k) => Number(i[k]) > 0).map((k) => ({ nom: GURUHLAR[k.slice(3)], guruh: k.slice(3), m2: Number(i[k]) })), avto: false };
+  return { seriyalar: ISH_M2.filter((k) => Number(i[k]) > 0).map((k) => {
+    const g = k.slice(3);
+    return STAVKA_GURUH.includes(g) ? { nom: GURUHLAR[g], guruh: g, m2: Number(i[k]) } : { nom: GURUHLAR[g], guruh: null, m2: Number(i[k]) };
+  }), avto: false };
 }
 function ishSeriyaChiz() {
   const box = $("ish-seriyalar");
   if (!box || box.contains(document.activeElement)) return;
-  const s = ishSeriyaRoy(), q = seriyaQolda();
-  const opt = (g) => `<option value="">guruh?</option>` + Object.entries(GURUHLAR).map(([k, n]) => `<option value="${k}"${k === g ? " selected" : ""}>${n}</option>`).join("");
-  const nomlar = [...new Set([...Object.keys(SERIYA_GURUH), ...Object.keys(q), "Exclusive"])];
+  const s = ishSeriyaRoy(), q = seriyaQolda(), narx = ishNarxKor();
+  const nomlar = [...new Set([...Object.keys(SERIYA_GURUH), ...Object.keys(q)])];
+  const yoz = (v) => (v == null || v === "" ? "" : v);
   box.innerHTML = `<div class="ish-ser-bosh">Seriya boʻyicha m²${s.avto ? " · konstruktordan" : ""}</div>` +
     s.seriyalar.map((x, i) => {
-      const bil = !!SERIYA_GURUH[x.nom];
-      return `<div class="ish-ser-qator" data-sq="${i}"><input data-sqk="nom" value="${esc(x.nom)}" list="seriya-nomlari" placeholder="Seriya"${bil ? " readonly" : ""}>` +
-        `<select data-sqk="guruh"${bil ? " disabled" : ""}>${opt(x.guruh)}</select>` +
-        `<input data-sqk="m2" type="number" inputmode="decimal" step="any" value="${x.m2 ?? ""}" placeholder="m²"><button class="tugma kichik" data-sq-ochir="${i}" aria-label="Oʻchirish">✕</button></div>`;
+      const bil = STAVKA_GURUH.includes(x.guruh) && !!SERIYA_GURUH[x.nom];
+      const qol = !STAVKA_GURUH.includes(x.guruh);
+      return `<div class="ish-ser-qator" data-sq="${i}"><input data-sqk="nom" value="${esc(x.nom)}" list="seriya-nomlari" placeholder="Seriya nomi"${bil ? " readonly" : ""}>` +
+        `<input data-sqk="m2" type="number" inputmode="decimal" step="any" value="${yoz(x.m2)}" placeholder="m²"><button class="tugma kichik" data-sq-ochir="${i}" aria-label="Oʻchirish">✕</button>` +
+        (qol && narx ? `<label class="ish-ser-narx">sex, 1 m²<input data-sqk="sex" type="number" inputmode="decimal" step="any" value="${yoz(x.sex)}"></label>` +
+          `<label class="ish-ser-narx">montaj, 1 m²<input data-sqk="montaj" type="number" inputmode="decimal" step="any" value="${yoz(x.montaj)}"></label>` : "") + `</div>`;
     }).join("") +
     `<datalist id="seriya-nomlari">${nomlar.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>` +
     `<div class="tugmalar"><button class="tugma kichik" data-sq-qosh>+ Seriya</button>${s.avto ? "" : `<button class="tugma kichik" data-sq-avto>↺ Konstruktordan</button>`}</div>` +
-    (s.seriyalar.some((x) => !x.guruh) ? `<p class="ogoh">⚠ Guruhi tanlanmagan seriya — xodim haqi va marja hisoblanmaydi</p>` : "");
+    `<p class="ogoh" id="ish-ser-ogoh" hidden>⚠ Ilovada yoʻq seriya: narxini yozing — yozilmasa xodim haqi 0</p>`;
+  ishSerOgoh();
+}
+function ishSerOgoh() {
+  const el = $("ish-ser-ogoh");
+  if (el) el.hidden = !(ishNarxKor() && ishSeriyaRoy().seriyalar.some((x) => !STAVKA_GURUH.includes(x.guruh) && Number(x.m2) > 0 && !(Number(x.sex) > 0)));
 }
 function ishSeriyaOl() {
+  const eski = ishSeriyaRoy().seriyalar, q = seriyaQolda();
   return [...document.querySelectorAll("#ish-seriyalar [data-sq]")].map((r) => {
-    const nom = r.querySelector('[data-sqk="nom"]').value.trim(), g = r.querySelector('[data-sqk="guruh"]').value;
-    return { nom, guruh: seriyaGuruh(nom) || g || seriyaQolda()[nom] || null, m2: Number(String(r.querySelector('[data-sqk="m2"]').value).replace(",", ".")) || 0 };
+    const v = (k) => { const el = r.querySelector(`[data-sqk="${k}"]`); return el ? el.value.trim() : null; };
+    const n = (x) => (x === null || x === "" ? undefined : Number(String(x).replace(",", ".")) || 0);
+    const e = eski[Number(r.dataset.sq)] || {}, nom = v("nom");
+    const g = seriyaGuruh(nom) || (nom === e.nom && STAVKA_GURUH.includes(e.guruh) ? e.guruh : null);   // koʻchgan "Termo" qatori guruhini saqlaydi
+    const x = { nom, guruh: g, m2: n(v("m2")) || 0 };
+    if (!g) {
+      let sex = v("sex") === null ? e.sex : n(v("sex")), montaj = v("montaj") === null ? e.montaj : n(v("montaj"));
+      if (q[nom]) { sex = sex ?? q[nom].sex; montaj = montaj ?? q[nom].montaj; }   // tanish nom, narx boʻsh — oxirgi narx (0 yozilsa — 0)
+      if (sex != null) x.sex = sex;
+      if (montaj != null) x.montaj = montaj;
+    }
+    return x;
   });
 }
 function ishSeriyaYoz(roy) {
@@ -1474,15 +1499,19 @@ function ishSeriyaYoz(roy) {
   if (roy === null) delete zakaz.ish.seriyalar; else zakaz.ish.seriyalar = roy;
   const q = seriyaQolda();
   let yangi = false;
-  for (const x of roy || []) if (x.nom && x.guruh && !SERIYA_GURUH[x.nom] && q[x.nom] !== x.guruh) { q[x.nom] = x.guruh; yangi = true; }
+  for (const x of roy || []) if (x.nom && !x.guruh) {
+    const b = { ...(q[x.nom] || {}) };
+    if (x.sex > 0) b.sex = x.sex;
+    if (x.montaj > 0) b.montaj = x.montaj;
+    if (JSON.stringify(b) !== JSON.stringify(q[x.nom])) { q[x.nom] = b; yangi = true; }
+  }
   if (yangi) try { localStorage.setItem("seriya_qolda", JSON.stringify(q)); } catch (e) {}
   saqla("oxirgi_zakaz", JSON.stringify(zakaz)); shMarjaChiz();
 }
 $("ish-seriyalar").addEventListener("change", (e) => {
   if (!e.target.dataset.sqk) return;
-  const roy = ishSeriyaOl();
-  ishSeriyaYoz(roy);
-  if (e.target.dataset.sqk === "nom") { document.activeElement.blur(); ishSeriyaChiz(); }
+  ishSeriyaYoz(ishSeriyaOl());
+  if (e.target.dataset.sqk === "nom") { document.activeElement.blur(); ishSeriyaChiz(); } else ishSerOgoh();
 });
 $("ish-seriyalar").addEventListener("click", (e) => {
   const b = e.target.closest("button");

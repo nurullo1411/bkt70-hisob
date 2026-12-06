@@ -157,17 +157,16 @@ function hbIshxona(h, iq) {
     `<div class="qalin"><span>Hisoblandi ${som(g.hisoblandi)}</span><span>Toʻlandi ${som(g.tolandi)}</span></div>
      <b>Bitgan ishlar</b>${g.ishlar.map((i) => hbYozuv("ID " + i.id, esc(i.mijoz || ""), som(i.haq))).join("") || "<div class='xira'>yoʻq</div>"}
      <b>Toʻlovlar (kod 8)</b>${g.tolovlar.map((x) => hbYozuv(x.sana, hbKassaNomi(x.kassa), hbPul(-x.summa, x.valyuta))).join("") || "<div class='xira'>yoʻq</div>"}`)).join("");
-  const st = hbMalumot.stavkalar || {}, mj = st.montajchi || {}, mr = { btb: 15, oddiy: 25, ...(st.marja || {}) };
+  const st = hbMalumot.stavkalar || {}, mr = { btb: 15, oddiy: 25, ...(st.marja || {}) };
   const v = (x) => (x ? x : "");
   const inp = (attr, val, nom) => `<label>${nom}<input ${attr} type="number" inputmode="numeric" value="${v(val)}"></label>`;
   const qisqa = STAVKA_NOMI.filter(([t]) => st[t]).map(([t, y]) => `${y} ${som(st[t].sex || 0)}`).join(", ");
-  const tarix = hbStavkaTarix ? `<h4>Stavka tarixi</h4>${hbStavkaTarix.map((x) => `<div class="hb-yoz"><span>${esc(String(x.vaqt).slice(0, 16).replace("T", " "))} · ${esc(x.ism || "")}</span><span class="xira">${STAVKA_NOMI.map(([t, y]) => `${y} ${(x.stavkalar[t] && x.stavkalar[t].sex) || 0}/${(x.stavkalar[t] && x.stavkalar[t].montaj) || 0}`).join(" · ")}${Object.entries(x.stavkalar.montajchi || {}).map(([n, m]) => ` · ${esc(n)}: ${STAVKA_NOMI.map(([t]) => m[t] ?? "—").join("/")}`).join("")}</span></div>`).join("") || "<p class='xira'>yoʻq</p>"}` : "";
+  const tarix = hbStavkaTarix ? `<h4>Stavka tarixi</h4>${hbStavkaTarix.map((x) => `<div class="hb-yoz"><span>${esc(String(x.vaqt).slice(0, 16).replace("T", " "))} · ${esc(x.ism || "")}</span><span class="xira">${STAVKA_NOMI.map(([t, y]) => `${y} ${(x.stavkalar[t] && x.stavkalar[t].sex) || 0}/${(x.stavkalar[t] && x.stavkalar[t].montaj) || 0}`).join(" · ")}</span></div>`).join("") || "<p class='xira'>yoʻq</p>"}` : "";
   const stavka = `<div class="hb-stavka"><div class="hb-q2"><span class="xira">Sex, 1 m²: ${qisqa || "berilmagan"}</span>
       ${yoz ? `<button data-stavka="och" class="kichik-t">${hbStavkaOch ? "Yopish" : "⚙ Oʻzgartirish"}</button>` : ""}</div>
     ${hbStavkaOch ? `<h4>Sex (yasash), 1 m²</h4><div class="panjara ish">${STAVKA_NOMI.map(([t, y]) => inp(`data-st="${t}.sex"`, st[t] && st[t].sex, y)).join("")}</div>
-      <h4>Montaj, 1 m² — umumiy</h4><div class="panjara ish">${STAVKA_NOMI.map(([t, y]) => inp(`data-st="${t}.montaj"`, st[t] && st[t].montaj, y)).join("")}</div>
-      ${MANTAJCHILAR.map((n) => `<h4>${n}</h4><div class="panjara ish">${STAVKA_NOMI.map(([t, y]) => inp(`data-stm="${n}|${t}"`, mj[n] && mj[n][t], y)).join("")}</div>`).join("")}
-      <p class="xira">Montajchi stavkasi boʻsh boʻlsa — umumiy. Exclusive va dona narxi zakazda yoziladi (Exclusive montaji yozilmasa — montajchining Termo stavkasi).</p>
+      <h4>Montaj, 1 m²</h4><div class="panjara ish">${STAVKA_NOMI.map(([t, y]) => inp(`data-st="${t}.montaj"`, st[t] && st[t].montaj, y)).join("")}</div>
+      <p class="xira">Stavka hamma guruh va montajchiga bir xil. Ilovada yoʻq seriya va dona — narxi zakazda yoziladi.</p>
       <h4>Marja chegarasi, % (⚠ ogohlantirish)</h4><div class="panjara ish">${inp('data-sm="btb"', mr.btb, "BTB")}${inp('data-sm="oddiy"', mr.oddiy, "Oddiy")}</div>
       <p class="xira">Yangi stavka faqat bundan keyin bitgan ishlarga. Oldin bitgan ish oʻz stavkasida qoladi.</p>
       <button data-stavka="saqla" class="tugma asosiy keng">Saqlash</button>
@@ -196,7 +195,7 @@ function hbOylik() {
     ${oy.map((x) => qator(x, hbOyNomi(x.oy))).join("")}${qator({ ...jami, mijozlar: hisobotTuz(hbMalumot, { davr: yil }).savdo.mijozlar }, "<b>Jami</b>")}</table></div>
     <h3 class="hb-sar">Seriya boʻyicha m² <small>(${yil})</small></h3>
     <table class="hb-jad"><tr class="xira"><td>Seriya</td><td class="son">Shartnoma</td><td class="son">Bitgan</td></tr>
-    ${seriyaM2Jadval(hbMalumot, yil).map((x) => `<tr><td>${esc(x.nom)}${x.guruh ? "" : " ⚠"}</td><td class="son">${son(x.shartnoma, 2)}</td><td class="son">${son(x.bitgan, 2)}</td></tr>`).join("") || `<tr><td class="xira">yoʻq</td></tr>`}</table>`;
+    ${seriyaM2Jadval(hbMalumot, yil).map((x) => `<tr><td>${esc(x.nom)}</td><td class="son">${son(x.shartnoma, 2)}</td><td class="son">${son(x.bitgan, 2)}</td></tr>`).join("") || `<tr><td class="xira">yoʻq</td></tr>`}</table>`;
 }
 
 function hbIshlar() {
@@ -250,14 +249,10 @@ function zakazRoyxatHtml() {
 }
 
 async function stavkaSaqla() {
-  const st = { montajchi: {}, marja: {} };
+  const st = { marja: {} };
   const n = (el) => Number(String(el.value).replace(",", ".")) || 0;
   for (const [t] of STAVKA_NOMI) st[t] = { sex: 0, montaj: 0 };
   document.querySelectorAll("[data-st]").forEach((el) => { const [t, k] = el.dataset.st.split("."); st[t][k] = n(el); });
-  document.querySelectorAll("[data-stm]").forEach((el) => {
-    const [m, t] = el.dataset.stm.split("|");
-    if (String(el.value).trim() !== "") (st.montajchi[m] = st.montajchi[m] || {})[t] = n(el);
-  });
   document.querySelectorAll("[data-sm]").forEach((el) => { if (String(el.value).trim() !== "") st.marja[el.dataset.sm] = n(el); });
   try {
     await baza("stavka_yoz", { stavkalar: st });
