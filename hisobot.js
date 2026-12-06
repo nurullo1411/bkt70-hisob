@@ -191,13 +191,14 @@ function zakazXodimHaqi(z, hozir = {}) {
   if (z.montaj && SEXDAN_KEYIN.includes(z.holat) && !mj && !reg) ogoh.push("montajchi tanlanmagan");
   // Qoʻlda seriyalar (ilovada yoʻq): m² × oʻz narxi (zakazda); muzlagan narx (qolda: {nom: narx}) — 0 boʻlsa zakazdagi
   const qolda = (Array.isArray(z.seriyalar) ? z.seriyalar : []).filter(qoldaQator);
-  const qNarx = (x, muzO, k) => { const f = muzO && muzO.qolda && hbSon(muzO.qolda[x.nom]); return f || hbSon(x[k]); };
-  let qSex = 0, qMon = 0;
-  for (const x of qolda) {
-    const sx = qNarx(x, ss, "sex"), mn = qNarx(x, jad, "montaj");
-    if (!reg && hbSon(x.m2) > 0 && (!sx || (z.montaj && !mn))) ogoh.push(`${x.nom || "seriya"}: narx yozilmagan`);
-    qSex += hbSon(x.m2) * sx; qMon += hbSon(x.m2) * mn;
-  }
+  // 0008 shaklidagi "Exclusive" qatori (narxi zakazning exclusive_sex/montaj ida) — qatorda narx yoʻq boʻlsa oʻshandan
+  const eskiEx = (x) => x.guruh === "exclusive" || x.nom === "Exclusive";
+  const qNarx = (x, muzO, k) => {
+    const f = muzO && muzO.qolda && hbSon(muzO.qolda[x.nom]);
+    if (f) return f;
+    if (x[k] == null && eskiEx(x)) return k === "sex" ? sexSt("exclusive") : monSt("exclusive");
+    return hbSon(x[k]);
+  };
   // qoʻlda qatorlar boʻlmasa — eski shakl: m2_exclusive × exclusive narxi (yozilmasa 0 va ⚠)
   if (!qolda.length && hbSon(z.m2_exclusive) > 0 && !sexSt("exclusive") && !reg) ogoh.push("Exclusive narxi yozilmagan");
   if (hbSon(z.dona) > 0 && !sexSt("dona") && !reg) ogoh.push("dona narxi yozilmagan");
@@ -208,8 +209,16 @@ function zakazXodimHaqi(z, hozir = {}) {
     }
     if (t === "dona") return jad && hbSon(jad.dona) ? hbSon(jad.dona) : hbSon(z.dona_montaj);
     if (t === "exclusive") return jad && hbSon(jad.exclusive) ? hbSon(jad.exclusive) : hbSon(z.exclusive_montaj);
+    const m = jad && jad.montajchi && jad.montajchi[mj];   // 0008 da montajchi stavkasi bilan muzlagan boʻlsa — oʻsha
+    if (m && m[t] != null) return hbSon(m[t]);
     return jad ? hbSon(jad[t]) : hbSon(hozir[t] && hozir[t].montaj);
   };
+  let qSex = 0, qMon = 0;
+  for (const x of qolda) {
+    const sx = qNarx(x, ss, "sex"), mn = qNarx(x, jad, "montaj");
+    if (!reg && hbSon(x.m2) > 0 && (!sx || (z.montaj && !mn))) ogoh.push(`${x.nom || "seriya"}: narx yozilmagan`);
+    qSex += hbSon(x.m2) * sx; qMon += hbSon(x.m2) * mn;
+  }
   const turlar = Object.entries(STAVKA_TURI).filter(([t]) => !(t === "exclusive" && qolda.length));
   const haq = (f) => turlar.reduce((a, [t, k]) => a + hbSon(z[k]) * f(t), 0);
   const sex = Math.round(haq(sexSt) + qSex), montaj = z.montaj ? Math.round(haq(monSt) + qMon) : 0;
@@ -274,7 +283,8 @@ function taxminiyMarja(z, ms = {}) {
   let xodim = 0;
   for (const t of ["termo", "engelberg", "pvx", "aldoks"]) xodim += hbSon(z["m2_" + t]) * hbSon(xod[t]);
   const qolda = (Array.isArray(z.seriyalar) ? z.seriyalar : []).filter(qoldaQator);
-  if (qolda.length) for (const x of qolda) xodim += hbSon(x.m2) * (hbSon(x.sex) + hbSon(x.montaj));
+  const ex = (x, k) => (x[k] == null && (x.guruh === "exclusive" || x.nom === "Exclusive") ? hbSon(z["exclusive_" + k]) : hbSon(x[k]));   // 0008 "Exclusive" qatori
+  if (qolda.length) for (const x of qolda) xodim += hbSon(x.m2) * (ex(x, "sex") + ex(x, "montaj"));
   else xodim += hbSon(z.m2_exclusive) * (hbSon(z.exclusive_sex) + hbSon(z.exclusive_montaj));
   xodim += hbSon(z.dona) * (hbSon(z.dona_sex) + hbSon(z.dona_montaj));
   const ks = ms.korxona_stavka == null ? null : hbSon(ms.korxona_stavka);

@@ -1474,7 +1474,12 @@ function ishSeriyaChiz() {
 }
 function ishSerOgoh() {
   const el = $("ish-ser-ogoh");
-  if (el) el.hidden = !(ishNarxKor() && ishSeriyaRoy().seriyalar.some((x) => !STAVKA_GURUH.includes(x.guruh) && Number(x.m2) > 0 && !(Number(x.sex) > 0)));
+  if (!el) return;
+  const roy = ishSeriyaRoy().seriyalar, nomlar = roy.map((x) => x.nom).filter(Boolean);
+  const t = [];
+  if (ishNarxKor() && roy.some((x) => !STAVKA_GURUH.includes(x.guruh) && Number(x.m2) > 0 && !(Number(x.sex) > 0))) t.push("⚠ Ilovada yoʻq seriya: narxini yozing — yozilmasa xodim haqi 0");
+  if (new Set(nomlar).size < nomlar.length) t.push("⚠ Bir seriya ikki marta yozilgan — m² ni bitta qatorga yozing");
+  el.textContent = t.join(" · "); el.hidden = !t.length;
 }
 function ishSeriyaOl() {
   const eski = ishSeriyaRoy().seriyalar, q = seriyaQolda();

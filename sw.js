@@ -1,6 +1,6 @@
 // Oflayn ishlash: ilova fayllari kesh qilinadi (hisob — hisob/*.js, 2026-11-29 dan Pyodide yoʻq).
 // Ilova fayllari: avval tarmoq (yangilanish keladi), boʻlmasa kesh. CDN (jsdelivr): avval kesh.
-const KESH = "bkt70-aabc7ef2";
+const KESH = "bkt70-ed072615";
 const ASOS = ["./", "index.html", "style.css", "ranglar.js", "kesish_karta.js", "diller_tahrir.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "qalam.js", "fasonlar.js", "konstruktor.js", "kassa.js", "zakaz_baza.js", "hisobot.js", "hisobot_ekran.js", "katalog.js", "xlsx.js", "server.js", "baza_server.js", "sklad.js", "namuna_z002.json", "py/versiya.txt", "py/seriyalar.json",
   "hisob/index.js", "hisob/py.js", "hisob/hisob.js", "hisob/hisobot.js", "hisob/zakaz.js", "hisob/raskroy.js", "hisob/tannarx.js",
