@@ -144,15 +144,55 @@ function bazadanQoy(r, ziddiyat) {
   }
 }
 
+// Oʻchirilgan zakaz serverda ham oʻchiriladi (foydalanuvchi, 2026-12-06: "oʻchmayapti" — sinxron server nusxasini qaytarardi).
+// Internetsiz — navbatda (ochir_navbat [{id, versiya}]); navbatdagi zakaz serverdan qayta olinmaydi.
+function ochNavbat() { try { const a = JSON.parse(ol("ochir_navbat") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function ochNavbatYoz(a) { try { localStorage.setItem("ochir_navbat", JSON.stringify(a)); } catch (e) {} }
+// true — serverda oʻchdi; Error("shartnoma") — server rad etdi (shartnoma tuzilgan); boshqa xato — internet, navbat qoladi
+async function serverdaOchir(x) {
+  let v = x.versiya || 0;
+  for (let i = 0; i < 3; i++) {
+    const r = await baza("zakaz_yoz", { zakaz: { uid: x.id, versiya: v, summa: 0, valyuta: "UZS", zakaz: { ...(x.zakaz || {}), id: x.id, ochirilgan: true } } });
+    if (!r.ziddiyat) return true;
+    const s = r.server || {};
+    if (s.zakaz && s.zakaz.ochirilgan) return true;
+    if (s.holat && s.holat !== "hisoblangan") throw new Error("shartnoma");
+    v = s.versiya;   // boshqa qurilmada oʻzgargan — oʻchirish niyati qoladi
+  }
+  throw new Error("ziddiyat");
+}
+async function ochirNavbatYubor() {
+  for (const x of ochNavbat()) {
+    try { await serverdaOchir(x); ochNavbatYoz(ochNavbat().filter((y) => y.id !== x.id)); }
+    catch (e) {
+      if (e.message === "shartnoma" || /Shartnoma tuzilgan/.test(e.message)) {
+        ochNavbatYoz(ochNavbat().filter((y) => y.id !== x.id));
+        holat("Shartnoma tuzilgan zakaz oʻchirilmaydi — serverdan qaytarildi");
+      } else return;   // internet yoʻq — keyin
+    }
+  }
+}
+// Telefondan olib tashlangan zakaz (z — oxirgi nusxasi): serverda boʻlsa, u yerda ham oʻchiriladi
+function zakazniServerdaOchir(z) {
+  if (!z || !z.id) return;
+  zNavbatYoz(zNavbat().filter((x) => x !== z.id));
+  if (!z.versiya || !bazaUlangan()) return;
+  const { konstruksiyalar, ...qolgan } = z;
+  ochNavbatYoz([...ochNavbat().filter((y) => y.id !== z.id), { id: z.id, versiya: z.versiya, zakaz: qolgan }]);
+  ochirNavbatYubor();
+}
+
 let zOlinmoqda = false;
 async function zakazlarniOl() {
   if (zOlinmoqda || !zakazBazaRuxsat("zakaz_kor")) return;
   zOlinmoqda = true;
   try {
     await zakazlarniYubor();
+    await ochirNavbatYubor();
     const r = await baza("zakazlar");
-    const navbatda = new Set(zNavbat());
+    const navbatda = new Set(zNavbat()), ochirilmoqda = new Set(ochNavbat().map((x) => x.id));
     for (const s of r.zakazlar) {
+      if (ochirilmoqda.has(s.uid)) continue;
       const l = arxivOl().find((x) => x.id === s.uid);
       if (!l || (s.versiya > (l.versiya || 0) && !navbatda.has(s.uid))) bazadanQoy(s);
       else zakazgaYoz(s.uid, { tolangan: s.tolangan, baza_id: s.id, holat: s.holat, montaj: s.montaj });

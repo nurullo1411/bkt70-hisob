@@ -373,8 +373,10 @@ function arxivga(matn) {
   let z;
   try { z = JSON.parse(matn); } catch (e) { return; }
   if (!z || !z.id) return;
-  const a = arxivOl().filter((x) => x.id !== z.id);
+  const eski = arxivOl().find((x) => x.id === z.id), a = arxivOl().filter((x) => x.id !== z.id);
   if (z.konstruksiyalar && z.konstruksiyalar.length) { a.unshift(z); zakazNavbatga(z.id); }
+  // oxirgi konstruksiya oʻchirildi — serverda ham (konstruksiyasiz koʻchgan zakazga tegmaydi)
+  else if (eski && eski.konstruksiyalar && eski.konstruksiyalar.length && typeof zakazniServerdaOchir === "function") zakazniServerdaOchir({ ...eski, ...z });
   arxivYoz(a);
   if (joriyEkran !== "zakaz") arxivniChiz();  // zakaz ekranida (Sex kataklari) arxiv DOM i keraksiz; chiqilganda chiziladi
 }
@@ -1596,11 +1598,8 @@ $("arxiv").addEventListener("click", async (e) => {
     const oz = a.find((x) => x.id === d.arxOchir);
     if (oz && oz.baza_id) { holat("Shartnoma tuzilgan zakaz oʻchirilmaydi (ID " + oz.baza_id + ")"); return; }
     if (!b.classList.contains("tasdiq")) { b.classList.add("tasdiq"); b.textContent = "Rostdanmi?"; return; }
-    if (oz && oz.versiya && bazaUlangan()) {
-      try { oz.ochirilgan = true; await baza("zakaz_yoz", { zakaz: { uid: oz.id, versiya: oz.versiya, summa: 0, valyuta: "UZS", zakaz: oz } }); }
-      catch (x) { holat("Oʻchirilmadi: bazaga ulanib boʻlmadi"); return; }
-    }
     arxivYoz(a.filter((x) => x.id !== d.arxOchir));
+    zakazniServerdaOchir(oz);   // serverda ham (internetsiz — navbatda)
     if (zakaz && zakaz.id === d.arxOchir) { zakaz = null; natija = null; try { localStorage.removeItem("oxirgi_zakaz"); } catch (e2) {} $("zakaz-ish").hidden = true; $("natija").hidden = true; }
     arxivniChiz();
   }
