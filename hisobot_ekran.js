@@ -59,7 +59,7 @@ function hbUmumiy() {
       ${hbKarta("Kassa (hozir)", som(kassaJami), `AKFA kursi ${h.kurs || "—"}`)}
       ${hbKarta("Bizdan qarzdorlar", som(mijozQarzi(h).jami), hbIkkiPul(mijozQarzi(h)), "ogoh")}
       ${hbKarta("Ishxona qarzi", som(ishxonaQarzi(h).jami), hbIkkiPul(ishxonaQarzi(h)), ishxonaQarzi(h).jami > 0 ? "ogoh" : "")}
-      ${hbKarta(`Hayriya fondi ${hy.yil} (yil boshidan)`, som(hy.qoldiq), `${hy.qoldiq < 0 ? "ortiqcha berilgan · " : "berilishi kerak · "}hisoblangan ${som(hy.hisoblangan)} · berilgan ${som(hy.berilgan)}`, hy.qoldiq > 0 ? "ogoh" : "")}
+      ${hbKarta(`Hayriya fondi ${hy.yil} (yil boshidan)`, som(hy.qoldiq), `${hy.qoldiq < 0 ? "ortiqcha berilgan · " : "berilishi kerak · "}${hy.oldingi ? `oʻtgan yillardan ${som(hy.oldingi)} · ` : ""}hisoblangan ${som(hy.hisoblangan)} · berilgan ${som(hy.berilgan)}`, hy.qoldiq > 0 ? "ogoh" : "")}
       ${hbKarta("Past marja ⚠", `${b.ogoh_soni} <small>/ ${b.soni} ta bitgan</small>`, `chegara BTB ${b.chegara.btb} % · oddiy ${b.chegara.oddiy} % — Ishlar`, b.ogoh_soni ? "ogoh" : "")}
     </div>
     <h3 class="hb-sar">Bitgan ishlar <small>(tugagan oyi boʻyicha · ${b.soni} ta)</small></h3>
@@ -77,11 +77,12 @@ function hbUmumiy() {
     <table class="hb-jad">
       <tr><td>Bitgan ishlar sof foydasi (zakaz boʻyicha)</td><td class="son">${som(hy.oylar.reduce((a, o) => a + o.sof_som, 0))}</td></tr>
       <tr class="qalin"><td>Hisoblangan${hy.jami_som < 0 ? " (yil zararda — 0)" : ""}</td><td class="son">${som(hy.hisoblangan)}</td></tr>
+      ${hy.oldingi ? `<tr><td>Oʻtgan yillardan qoldiq${hy.oldingi < 0 ? " (ortiqcha berilgan)" : ""}</td><td class="son">${som(hy.oldingi)}</td></tr>` : ""}
       <tr><td>Berilgan (kod 40)</td><td class="son">− ${som(hy.berilgan)}</td></tr>
       <tr class="qalin ${hy.qoldiq < 0 ? "manfiy" : ""}"><td>${hy.qoldiq < 0 ? "Ortiqcha berilgan" : "Qoldiq (berilishi kerak)"}</td><td class="son">${som(Math.abs(hy.qoldiq))}</td></tr>
     </table>
     ${hyOgoh ? `<p class="xira hb-izoh">${hyOgoh}</p>` : ""}
-    <p class="xira hb-izoh">Hayriya = foiz × bitgan ishlar sof foydasi (Ishlar marjasi bilan bir xil). Zararli oy keyingi foydadan ayriladi; yil zararda boʻlsa — 0. Oʻtgan oy soni kech kiritilgan yuk yoki xarajat bilan oʻzgarishi mumkin.</p>
+    <p class="xira hb-izoh">Hayriya = foiz × bitgan ishlar sof foydasi (Ishlar marjasi bilan bir xil). Zararli oy keyingi foydadan ayriladi; yil zararda boʻlsa — 0. Berilmagan (yoki ortiqcha berilgan) qoldiq keyingi yilga oʻtadi. Oʻtgan oy soni kech kiritilgan yuk yoki xarajat bilan oʻzgarishi mumkin.</p>
     <h3 class="hb-sar">m²</h3>
     <table class="hb-jad"><tr class="xira"><td></td><td class="son">Shartnoma</td><td class="son">Bitgan</td></tr>${m2q}</table>
     <h3 class="hb-sar">Rasxod kodlar boʻyicha <small>(kassa, ${som(h.kassa.rasxod_jami)})</small></h3>

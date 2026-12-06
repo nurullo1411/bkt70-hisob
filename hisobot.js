@@ -338,7 +338,7 @@ function hayriyaFoiz(tarix, oy) {
   for (const x of t) if (String(x.dan) <= oy) f = hbSon(x.foiz);
   return f;
 }
-function hayriyaYil(d, yil, kurs) {
+function hayriyaBirYil(d, yil, kurs) {
   yil = String(yil).slice(0, 4);
   const h = hisobotTuz(d, { davr: yil, kurs });
   const tarix = d.stavkalar && d.stavkalar.hayriya;
@@ -364,6 +364,17 @@ function hayriyaYil(d, yil, kurs) {
   const hisoblangan = Math.max(0, jami);
   return { yil, oylar, jami_som: jami, hisoblangan, berilgan, qoldiq: hisoblangan - berilgan, taxminiy, sanasiz,
     foiz: hayriyaFoiz(tarix, oylar[11].oy) };
+}
+// Qoldiq yildan yilga oʻtadi (foydalanuvchi, 2026-12-06): dekabr hayriyasi yanvarda berilsa — oʻtgan yil qoldigʻi keyingi yilga.
+// oldingi = Σ oldingi yillar (hisoblangan − berilgan); qoldiq = oldingi + shu yil hisoblangan − shu yil berilgan.
+function hayriyaYil(d, yil, kurs) {
+  const r = hayriyaBirYil(d, yil, kurs);
+  let bosh = +r.yil;
+  for (const z of d.zakazlar || []) { const y = +String(z.tugadi_sana || "").slice(0, 4); if (y && y < bosh) bosh = y; }
+  for (const x of d.harakatlar || []) { const y = +String(x.sana || "").slice(0, 4); if (String(x.kod) === "40" && y && y < bosh) bosh = y; }
+  let oldingi = 0;
+  for (let y = Math.max(bosh, +r.yil - 20); y < +r.yil; y++) { const o = hayriyaBirYil(d, y, kurs); oldingi += o.hisoblangan - o.berilgan; }
+  return { ...r, oldingi, qoldiq: oldingi + r.hisoblangan - r.berilgan };
 }
 
 if (typeof module !== "undefined") module.exports = { hbBugunOy, hayriyaFoiz, hayriyaYil, HAYRIYA_FOIZ, qoldaQator, STAVKA_GURUH, hisobotTuz, oylikJadval, seriyaM2Jadval, xodimHaqi, zakazXodimHaqi, korxonaM2, zakazMarja, taxminiyMarja, guruhM2, seriyaGuruh, ishJamiM2,
