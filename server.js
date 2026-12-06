@@ -513,9 +513,11 @@ if (typeof window !== "undefined") (function () {
     royxatSaqla("sb_ziddiyat", [...ziddiyatlar(), { ...yangi, javob: { malumot: `${eski.map((x) => "S-" + x).join(", ")} raqami ${sabab === "band" ? "band edi" : "eskirgan edi"} — boʻlakka ${r.map((x) => "S-" + x).join(", ")} deb yozing` } }]);
   }
   // Oflayn qoʻshish uchun: shu qurilmada boʻsh raqam kam boʻlsa — oldindan blok
+  // Skladga ega, ishchi, nachalnik yozadi; sotuvchi, buxgalter, servis — faqat koʻradi (qaror 4, 2026-12-06; server _boshla rad etadi)
+  const skladYozadi = (n) => !n || !n.men || ["ega", "ishchi", "nachalnik"].includes(n.men.rol);
   async function blokTayyorla() {
     const n = nusxa();
-    if (!n || !n.firma || !n.seriyalar.length || !onlayn()) return;  // koʻchirishgacha blok olinmaydi (kochir bloklarni oʻchiradi)
+    if (!n || !n.firma || !n.seriyalar.length || !onlayn() || !skladYozadi(n)) return;  // koʻchirishgacha blok olinmaydi (kochir bloklarni oʻchiradi)
     if (!sbRaqamlar(sbQollash(n, navbat()), qurilma(), 30, bandQosh())) { await rpc("raqam_zaxira", { p_n: SB_BLOK, p_qurilma: qurilma() }); await tortingQulfsiz(); }
   }
   // Yozish: navbatga + darhol yuborishga urinish. Qaytaradi: server javobi yoki {navbatda: true}
@@ -581,7 +583,7 @@ if (typeof window !== "undefined") (function () {
   function yuborilmadiTozala() { royxatSaqla("sb_yuborilmadi", []); xabarla(); }
   if (typeof window !== "undefined") {
     // Raqam zaxirasi kam — internet borida oldindan olinadi (keyin internetsiz qoʻshish uchun)
-    const blokKam = () => { const n = nusxa(); return !!(n && n.firma && n.seriyalar.length && !sbRaqamlar(sbQollash(n, navbat()), qurilma(), 30, bandQosh())); };
+    const blokKam = () => { const n = nusxa(); return !!(n && n.firma && n.seriyalar.length && skladYozadi(n) && !sbRaqamlar(sbQollash(n, navbat()), qurilma(), 30, bandQosh())); };
     window.addEventListener("online", () => { if (sessiya()) sinxron().catch(() => {}); });
     setTimeout(() => { if (sessiya() && onlayn()) sinxron().catch(() => {}); }, 1500);  // ilova ochilganda (Sklad ochilmasa ham)
     setInterval(() => { if (sessiya() && onlayn() && (navbat().length || blokKam()) && !document.hidden) sinxron().catch(() => {}); }, 30000);

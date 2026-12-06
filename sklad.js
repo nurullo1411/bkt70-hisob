@@ -317,6 +317,9 @@ if (typeof document !== "undefined" && document.getElementById("e-sklad")) (func
   const srv = () => typeof SB !== "undefined" && SB.kirgan();
   const nus = () => (srv() && SB.nusxa()) || null;
   const ega = () => { const n = nus(); return !srv() || !!(n && n.men && n.men.rol === "ega"); };
+  // Skladga yozadi: ega, ishchi, nachalnik (qaror 4, 2026-12-06); sotuvchi, buxgalter, servis — faqat koʻradi
+  const yozadi = () => { const n = nus(); return !srv() || !n || !n.men || ["ega", "ishchi", "nachalnik"].includes(n.men.rol); };
+  const ROL_NOMI = { ega: "ega", ishchi: "ishchi (sklad, sex)", buxgalter: "buxgalter", sotuvchi: "sotuvchi", nachalnik: "nachalnik", servis: "servis" };
   let srvHolat = "";  // "" | "yuklanmoqda" | "firmasiz" | "internet"
   function lokalBaza() {
     try { const b = JSON.parse(okk(SKLAD_KALIT) || "null"); return skTekshir(b) ? b : null; } catch (e) { return null; }
@@ -463,7 +466,7 @@ if (typeof document !== "undefined" && document.getElementById("e-sklad")) (func
     let t = srvSatr() + `<div class="sk-tablar" role="tablist">${b.seriyalar.map(tab).join("")}${ega() ? '<button data-sk="seriya" aria-label="Seriya qoʻshish">＋</button>' : ""}</div>
       <section class="sk-tepa"><div><small>${h(s.nom)} · hivich ${smM(s.hivich_sm)} sm</small><b>${jami.bolak} boʻlak${jami.butun ? ` · ${jami.butun} butun` : ""}</b></div>
         <div class="sk-pul"><small>Qiymati</small><b>${pul(jami.summa)}</b></div></section>
-      <button class="tugma asosiy keng sk-qosh-t" data-sk="qosh">+ Qoʻshish</button>
+      ${yozadi() ? `<button class="tugma asosiy keng sk-qosh-t" data-sk="qosh">+ Qoʻshish</button>` : `<p class="xira">Skladni faqat koʻrasiz (${h(nus().men.rol)}).</p>`}
       ${xabarMatn ? `<p class="sk-xabar">${xabarMatn}</p>` : ""}
       <div class="sk-filtr"><input id="sk-izla" type="search" placeholder="Profil yoki S-raqam" value="${h(izla)}" autocomplete="off">
         ${pnomlar.length > 1 ? `<div class="sk-ranglar sk-profillar"><button data-sk-pf="" class="${profF ? "" : "faol"}">Hammasi</button>${pnomlar.map((r) => `<button data-sk-pf="${h(r)}" class="${r.toLowerCase() === profF.toLowerCase() ? "faol" : ""}">${h(r)}</button>`).join("")}</div>` : ""}
@@ -529,8 +532,8 @@ if (typeof document !== "undefined" && document.getElementById("e-sklad")) (func
         <div class="sk-forma"><label>Uzunlik, sm<input id="skb-sm" type="text" inputmode="decimal" value="${smM(x.sm)}"></label>
           <label>Rang<input id="skb-rang" type="text" maxlength="20" value="${h(x.rang)}"></label>
           <label class="keng">Profil<select id="skb-profil">${b.profillar.filter((q) => q.seriya === p.seriya).map((q) => `<option value="${h(q.id)}"${q.id === p.id ? " selected" : ""}>${h(q.nom)}${s.nom in SK_RASKROY && !q.kod ? " (kesishda olinmaydi)" : ""}</option>`).join("")}</select></label></div>
-        <div class="tugmalar"><button class="tugma${tasdiq === "ochir" ? " xavf" : " tasdiq"}" data-q="ochir">${tasdiq === "ochir" ? "Rostdan oʻchirilsinmi?" : "Oʻchirish"}</button>
-          <button class="tugma" data-q="yop">Yopish</button><button class="tugma asosiy" data-q="bsaqla">Saqlash</button></div>
+        <div class="tugmalar">${yozadi() ? `<button class="tugma${tasdiq === "ochir" ? " xavf" : " tasdiq"}" data-q="ochir">${tasdiq === "ochir" ? "Rostdan oʻchirilsinmi?" : "Oʻchirish"}</button>` : ""}
+          <button class="tugma" data-q="yop">Yopish</button>${yozadi() ? `<button class="tugma asosiy" data-q="bsaqla">Saqlash</button>` : ""}</div>
         ${srv() ? `<button class="tugma keng sk-tarix-t" data-q="btarix">🕘 S-${x.raqam} tarixi</button>` : ""}`;
       return;
     }
@@ -581,14 +584,16 @@ if (typeof document !== "undefined" && document.getElementById("e-sklad")) (func
       const n = nus();
       if (!n || !n.firma) { yop(); return; }
       const e = n.men.rol === "ega";
-      const azo = (a) => `<li><span>${h(a.ism)} <small class="xira">${a.rol === "ega" ? "ega" : "ishchi"}${a.faol ? "" : " · chiqarilgan"}</small></span>
+      const azo = (a) => `<li><span>${h(a.ism)} <small class="xira">${h(ROL_NOMI[a.rol] || a.rol)}${a.faol ? "" : " · chiqarilgan"}</small></span>
         ${e && a.user_id !== n.men.user_id ? `<button class="tugma" data-q="azo" data-u="${a.user_id}" data-f="${a.faol ? "" : "1"}" data-r="${a.rol}">${a.faol ? "Chiqarish" : "Qaytarish"}</button>` : ""}</li>`;
       q.innerHTML = `<div class="sarlavha-katta">☁ ${h(n.firma.nom)}</div>
-        <p class="xira">${h(n.men.ism)} · ${e ? "ega" : "ishchi"} · ${h(sbChiroyli((SB.sessiya() || {}).tel))}${n.firma.shahar ? " · " + h(n.firma.shahar) : ""}</p>
+        <p class="xira">${h(n.men.ism)} · ${h(ROL_NOMI[n.men.rol] || n.men.rol)} · ${h(sbChiroyli((SB.sessiya() || {}).tel))}${n.firma.shahar ? " · " + h(n.firma.shahar) : ""}</p>
         <h3>Aʼzolar</h3><ul class="sk-azolar">${n.azolar.map(azo).join("")}</ul>
         ${e ? `<h3>Ishchi qoʻshish</h3><p class="xira">Kod 48 soat amal qiladi, bir marta ishlatiladi. Ishchi ilovada roʻyxatdan oʻtib, shu kodni kiritadi.</p>
-          ${oyna.kod ? `<p class="sk-kod">${h(oyna.kod)}</p><p class="xira">${oyna.kodRol === "ega" ? "Bu kod bilan kirgan odam — ikkinchi ega" : "Bu kod — ishchi uchun"}</p>` : ""}
-          <div class="tugmalar"><button class="tugma asosiy" data-q="taklif" data-v="ishchi">Ishchi uchun kod</button><button class="tugma" data-q="taklif" data-v="ega">Ikkinchi ega uchun kod</button></div>` : ""}
+          ${oyna.kod ? `<p class="sk-kod">${h(oyna.kod)}</p><p class="xira">${oyna.kodRol === "ega" ? "Bu kod bilan kirgan odam — ikkinchi ega" : `Bu kod — ${h(ROL_NOMI[oyna.kodRol] || oyna.kodRol)} uchun`}</p>` : ""}
+          <div class="tugmalar"><button class="tugma asosiy" data-q="taklif" data-v="ishchi">Ishchi uchun kod</button><button class="tugma" data-q="taklif" data-v="ega">Ikkinchi ega uchun kod</button></div>
+          <p class="xira">Kassa va zakaz uchun (kassani faqat ega va buxgalter koʻradi):</p>
+          <div class="tugmalar">${["buxgalter", "sotuvchi", "nachalnik", "servis"].map((r) => `<button class="tugma" data-q="taklif" data-v="${r}">${ROL_NOMI[r]}</button>`).join("")}</div>` : ""}
         ${tasdiq === "chiq2" ? `<p class="ogoh">Internet yoʻq: ${SB.navbat().length} ta amal serverga yetmagan. Telefonda saqlanadi — shu raqam bilan qayta kirsangiz yuboriladi.</p>` : ""}
         ${SB.boshqaNavbat().length ? `<p class="ogoh">Bu telefonda boshqa hisobning ${SB.boshqaNavbat().length} ta yuborilmagan amali bor (oʻsha raqam bilan kirsa yuboriladi). <button class="tugma" data-q="boshqa-fayl">Faylga saqlash</button></p>` : ""}
         <div class="tugmalar"><button class="tugma${tasdiq === "chiq" || tasdiq === "chiq2" ? " xavf" : ""}" data-q="chiq">${tasdiq === "chiq2" ? "Baribir chiqish" : tasdiq === "chiq" ? "Rostdan chiqilsinmi?" : "Hisobdan chiqish"}</button><button class="tugma" data-q="yop">Yopish</button></div>`;

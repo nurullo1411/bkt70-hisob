@@ -22,15 +22,28 @@ function bazaHavola(matn) {
 }
 if (bazaHavola(location.hash)) history.replaceState(null, "", location.pathname);
 function kXabar(m) { const e = $("kassa-xabar"); if (!e) return; e.textContent = m; e.hidden = !m; clearTimeout(kXabar.t); kXabar.t = setTimeout(() => { e.hidden = true; }, 4000); }
-const bazaUlangan = () => !!(ol("baza_kalit") && ol("baza_url"));
+// Apps Script kaliti yoki server rejimi (Baza serverga koʻchgan firma — baza_server.js)
+const bazaUlangan = () => !!(ol("baza_kalit") && ol("baza_url")) || (typeof bazaServerda === "function" && bazaServerda());
 const kassaPul = (x, v) => v === "USD" ? usd(x) : som(x);
 const bugun = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const yangiUuid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
 async function baza(amal, d = {}) {
+  if (typeof bazaServerda === "function" && bazaServerda() && !/^kochir_/.test(amal)) return bsBaza(amal, d);
   const javob = await fetch(ol("baza_url"), { method: "POST", headers: { "Content-Type": "text/plain" },
     body: JSON.stringify({ k: ol("baza_kalit"), amal, ...d }) });
   const j = await javob.json();
+  if (j.kochirildi && j.xato && !/^kochir_/.test(amal)) {
+    // Baza serverga koʻchgan: kirgan boʻlsa server rejimiga oʻtadi, aks holda aniq xabar
+    if (typeof SB !== "undefined" && SB.kirgan()) {
+      // serverda ham koʻchgan boʻlsagina (Sheets qulflangan, baza_kochir bitmagan oraliqda boʻsh serverga yozilmasin)
+      let h = null;
+      try { h = await SB.rpc("baza_holat", {}); } catch (e) {}
+      if (h && h.kochirildi) { try { localStorage.setItem("baza_server", "1"); } catch (e) {} return bsBaza(amal, d); }
+      throw new Error("Baza serverga koʻchirilmoqda — biroz kuting va qayta urining");
+    }
+    throw new Error("Baza serverga koʻchdi — Sklad → ☁ Serverga kiring (firma aʼzosi boʻling)");
+  }
   if (j.xato) throw new Error(j.xato);
   return j;
 }
@@ -39,15 +52,16 @@ function navbatYoz(n) { try { localStorage.setItem("kassa_navbat", JSON.stringif
 
 async function navbatniYubor() {
   const n = navbat();
-  if (!n.length) return;
-  const j = await baza("qosh", { yozuvlar: n });
-  // Qabul qilingan va takrorlar navbatdan chiqadi; xatolilar ham chiqadi, lekin xabar beriladi
-  const xatolar = j.natija.filter((r) => r.xato);
-  navbatYoz([]);
-  if (xatolar.length) kXabar("Yozilmadi: " + xatolar.map((r) => r.xato).join("; "));
+  if (!n.filter((y) => !y._xato).length) return;
+  const j = await baza("qosh", { yozuvlar: n.filter((y) => !y._xato) });
+  // Qabul qilingan va takrorlar navbatdan chiqadi; rad etilgani xatosi bilan qoladi — foydalanuvchi koʻradi va oʻchiradi (pul yozuvi jim yoʻqolmasin)
+  const xato = Object.fromEntries(j.natija.filter((r) => r.xato).map((r) => [r.uuid, r.xato]));
+  navbatYoz(navbat().filter((y) => y._xato || xato[y.uuid] || !j.natija.some((r) => r.uuid === y.uuid)).map((y) => (xato[y.uuid] ? { ...y, _xato: xato[y.uuid] } : y)));
+  if (Object.keys(xato).length) kXabar("Yozilmadi: " + Object.values(xato).join("; "));
 }
 
 async function kassaYangila() {
+  if (typeof bazaRejim === "function") await bazaRejim();
   if (!bazaUlangan()) { kassaniChiz(); return; }
   $("kassa-holat").textContent = "Yangilanmoqda…";
   try {
@@ -57,6 +71,7 @@ async function kassaYangila() {
     try { localStorage.setItem("kassa_kesh", JSON.stringify({ kassaHolat, kassaHarakat })); } catch (e) {}
     await yukNavbatniYubor();
     if (kassaHolat.ruxsat.includes("hisobot")) await hisobotYangila();
+    if (!bsKochir && typeof bsKochirishKerakmi === "function" && await bsKochirishKerakmi()) bsKochir = { holat: "tayyor" };
     $("kassa-holat").textContent = "Yangilandi " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
   } catch (e) {
     try { ({ kassaHolat, kassaHarakat } = JSON.parse(ol("kassa_kesh") || "{}")); } catch (x) {}
@@ -74,13 +89,17 @@ function kassaniChiz() {
     return;
   }
   if (!kassaHolat) { q.innerHTML = `<p class="xira">Yuklanmoqda…</p>`; return; }
+  // Koʻchirish bloki va ☁ belgisi tablar ustida (qaysi tab ochiq boʻlsa ham koʻrinadi)
+  const bj = document.getElementById("bs-joy");
+  if (bj) bj.innerHTML = (typeof bsKochirHtml === "function" ? bsKochirHtml() : "") +
+    (kassaHolat.server ? `<p class="xira bs-belgi">☁ Server${kassaHolat.ism ? " · " + esc(kassaHolat.ism) + " (" + esc(kassaHolat.rol) + ")" : ""}</p>` : "");
   if (!kassaHolat.ruxsat.includes("kassa_kor")) {
     q.innerHTML = `<section class="karta"><p>${esc(kassaHolat.ism)} (${esc(kassaHolat.rol)}): kassani koʻrishga ruxsat yoʻq.</p></section>`;
     return;
   }
   const n = navbat();
   const qol = { ...kassaHolat.qoldiq };
-  for (const y of n) { // yuborilmagan yozuvlar ham qoldiqda koʻrinsin
+  for (const y of n.filter((x) => !x._xato)) { // yuborilmagan yozuvlar ham qoldiqda koʻrinsin
     if (y.tur === "ayirboshlash") { qol[y.kassa] -= y.summa; qol[y.kassa2] += y.summa2; }
     else qol[y.kassa] += y.tur === "chiqim" ? -y.summa : y.summa;
   }
@@ -90,7 +109,9 @@ function kassaniChiz() {
   let s = `<div class="kassa-plitkalar">${Object.entries(KASSA_NOMLAR).map(([k, [nom, v]]) =>
     `<div class="kassa-p${qol[k] < 0 ? " manfiy" : ""}"><span>${nom}</span><b>${kassaPul(qol[k] || 0, v)}</b></div>`).join("")}</div>
     <div class="kassa-jami"><span>Jami (AKFA kursi ${kurs ? som(kurs).replace(" soʻm", "") : "—"})</span><b>${kurs ? som(jamiSom) : "kurs kiriting"}</b></div>
-    ${n.length ? `<p class="kassa-navbat">⏳ ${n.length} ta yozuv internet kutmoqda</p>` : ""}`;
+    ${n.filter((y) => !y._xato).length ? `<p class="kassa-navbat">⏳ ${n.filter((y) => !y._xato).length} ta yozuv internet kutmoqda</p>` : ""}
+    ${n.filter((y) => y._xato).map((y) => `<p class="kassa-navbat ogoh">✗ Yozilmadi: ${esc(KASSA_NOMLAR[y.kassa] ? KASSA_NOMLAR[y.kassa][0] : y.kassa)} ${kassaPul(y.summa, (KASSA_NOMLAR[y.kassa] || [])[1])} (${esc(y.sana)}) — ${esc(y._xato)}
+      <button data-knav-ochir="${esc(y.uuid)}" class="kichik-t">Oʻchirish</button></p>`).join("")}`;
   if (yoz) {
     s += `<div class="kassa-amal">${[["kirim", "+ Kirim"], ["chiqim", "− Chiqim"], ["ayirboshlash", "⇄ Almashtirish"], ["yuk", "📦 Yuk"]].map(([t, y]) =>
       `<button data-kforma="${t}" class="tugma${kassaForma === t ? " asosiy" : ""}">${y}</button>`).join("")}</div>`;
@@ -171,6 +192,17 @@ function kassaRoyxat(yoz) {
   }).join("");
 }
 
+// Kurs bugungidan > 10 % farq qilsa — birinchi bosishda ogohlantirish, ikkinchisida yoziladi (qaror 2, 2026-12-06)
+let kursOgohQiymat = null;
+function kursOgoh(k) {
+  if (typeof bazaServerda === "function" && bazaServerda() && !bsKursYaroqli(k)) { kXabar("Kurs 1 000 – 100 000 oraligʻida boʻlishi kerak"); return true; }
+  const bugungi = kassaHolat && kassaHolat.kurs && kassaHolat.kurs.kurs;
+  const farq = typeof bsKursFarq === "function" ? bsKursFarq(k, bugungi) : false;
+  if (!farq || kursOgohQiymat === k) { kursOgohQiymat = null; return false; }
+  kursOgohQiymat = k;
+  kXabar(`Kurs ${k} bugungi ${bugungi} dan ${Math.round(Math.abs(k - bugungi) / bugungi * 100)} % farq qiladi. Toʻgʻri boʻlsa — yana Saqlash ni bosing`);
+  return true;
+}
 async function kassaSaqla() {
   const n = (id) => Number(String(($(id) || {}).value || "").replace(",", "."));
   const t = (id) => (($(id) || {}).value || "").trim();
@@ -178,6 +210,7 @@ async function kassaSaqla() {
   const y = { uuid: yangiUuid(), tur: kassaForma, sana: t("kf-sana"), kassa: t("kf-kassa"), summa: n("kf-summa"), kurs: n("kf-kurs"), izoh: t("kf-izoh") };
   if (!(y.summa > 0)) return kXabar("Summani kiriting");
   if (!(y.kurs > 0)) return kXabar("Shu kun kursini kiriting");
+  if (kursOgoh(y.kurs)) return;
   if (kassaForma === "ayirboshlash") {
     y.kassa2 = t("kf-kassa2");
     if (y.kassa2 === y.kassa) return kXabar("Ikki xil kassani tanlang");
@@ -186,6 +219,11 @@ async function kassaSaqla() {
   } else {
     y.kod = Number(t("kf-kod"));
     if (t("kf-zakaz")) y.zakaz = Number(t("kf-zakaz"));
+    if (y.zakaz && typeof bazaServerda === "function" && bazaServerda() && bsOxirgiOz && !bsOxirgiOz.zakazlar.some((z) => z.raqam === y.zakaz)) {
+      let bor = navigator.onLine === false;  // internetsiz — yuborishda tekshiriladi
+      if (!bor) { try { bor = (await bsOz(true)).zakazlar.some((z) => z.raqam === y.zakaz); } catch (e) { bor = true; } }
+      if (!bor) return kXabar(`Zakaz ID ${y.zakaz} serverda yoʻq`);
+    }
     if (t("kf-kimga")) y.kimga = t("kf-kimga");
     if (KIMGA_TANLOV_F()[y.kod] && y.tur === "chiqim") {
       if (!t("kf-diller")) return kXabar(KIMGA_TANLOV_F()[y.kod][0] + "ni tanlang");
@@ -210,6 +248,7 @@ document.addEventListener("click", async (e) => {
     kassaYangila();
     return;
   }
+  if (b.dataset.knavOchir) { navbatYoz(navbat().filter((y) => y.uuid !== b.dataset.knavOchir)); kassaniChiz(); return; }
   if (b.dataset.kbekor) { kassaBekor = b.dataset.kbekor; kassaniChiz(); return; }
   if (b.dataset.kbekorYoq) { kassaBekor = null; kassaniChiz(); return; }
   if (b.dataset.kbekorHa) {
@@ -240,17 +279,19 @@ window.addEventListener("online", () => { if (navbat().length) kassaYangila(); }
 function yukNavbat() { try { return JSON.parse(ol("yuk_navbat") || "[]"); } catch (e) { return []; } }
 async function yukNavbatniYubor() {
   const n = yukNavbat();
-  if (!n.length) return;
-  const j = await baza("yuk_qosh", { yozuvlar: n });
-  try { localStorage.setItem("yuk_navbat", "[]"); } catch (e) {}
-  const x = j.natija.filter((r) => r.xato);
-  if (x.length) kXabar("Yuk yozilmadi: " + x.map((r) => r.xato).join("; "));
+  if (!n.filter((y) => !y._xato).length) return;
+  const j = await baza("yuk_qosh", { yozuvlar: n.filter((y) => !y._xato) });
+  const xato = Object.fromEntries(j.natija.filter((r) => r.xato).map((r) => [r.uuid, r.xato]));
+  try { localStorage.setItem("yuk_navbat", JSON.stringify(yukNavbat().filter((y) => y._xato || xato[y.uuid] || !j.natija.some((r) => r.uuid === y.uuid))
+    .map((y) => (xato[y.uuid] ? { ...y, _xato: xato[y.uuid] } : y)))); } catch (e) {}
+  if (Object.keys(xato).length) kXabar("Yuk yozilmadi: " + Object.values(xato).join("; "));
 }
 function yukSaqla(n, t) {
   const y = { uuid: yangiUuid(), sana: t("kf-sana"), yetkazuvchi: t("kf-yet"), summa: n("kf-summa"), valyuta: t("kf-val"), kurs: n("kf-kurs"), izoh: t("kf-izoh") };
   if (t("kf-zakaz")) y.zakaz = Number(t("kf-zakaz"));
   if (!(y.summa > 0)) return kXabar("Summani kiriting");
   if (!(y.kurs > 0)) return kXabar("Shu kun kursini kiriting");
+  if (kursOgoh(y.kurs)) return;
   try { localStorage.setItem("yuk_navbat", JSON.stringify([...yukNavbat(), y])); } catch (e) {}
   kassaForma = null;
   kXabar(y.zakaz ? "Yuk saqlandi" : "Yuk saqlandi (zakazsiz — umumiy)");
@@ -261,9 +302,10 @@ function yukRoyxat(yoz) {
   const yuk = (hbMalumot && hbMalumot.yuklar) || [];
   const bekor = new Set(yuk.filter((x) => x.bekor_qilgan).map((x) => x.bekor_qilgan));
   const t = yuk.filter((x) => !x.bekor_qilgan).slice().reverse().slice(0, 50);
-  const nav = yukNavbat().length;
+  const nav = yukNavbat().filter((y) => !y._xato).length;
   if (!t.length && !nav) return "";
-  return `<h3 class="kassa-sar">Yuklar</h3>${nav ? `<p class="kassa-navbat">⏳ ${nav} ta yuk internet kutmoqda</p>` : ""}` + t.map((x) => {
+  return `<h3 class="kassa-sar">Yuklar</h3>${nav ? `<p class="kassa-navbat">⏳ ${nav} ta yuk internet kutmoqda</p>` : ""}` +
+    yukNavbat().filter((y) => y._xato).map((y) => `<p class="kassa-navbat ogoh">✗ Yuk yozilmadi: ${esc(y.sana)} ${kassaPul(y.summa, y.valyuta)} — ${esc(y._xato)} <button data-kynav-ochir="${esc(y.uuid)}" class="kichik-t">Oʻchirish</button></p>`).join("") + t.map((x) => {
     const b = bekor.has(x.uuid);
     const amal = yoz && !b ? (yukBekorId === x.uuid
       ? `<div class="kassa-qator"><input id="kyb-sabab" type="text" placeholder="Bekor sababi" autocomplete="off"><button data-kyb-ha="${esc(x.uuid)}" class="kichik-t ha">Bekor qilish</button><button data-kyb-yoq="1" class="kichik-t">Yoʻq</button></div>`
@@ -275,7 +317,8 @@ function yukRoyxat(yoz) {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b || !b.closest("#e-kassa")) return;
-  if (b.dataset.kyb) { yukBekorId = b.dataset.kyb; kassaniChiz(); }
+  if (b.dataset.kynavOchir) { try { localStorage.setItem("yuk_navbat", JSON.stringify(yukNavbat().filter((y) => y.uuid !== b.dataset.kynavOchir))); } catch (x) {} kassaniChiz(); }
+  else if (b.dataset.kyb) { yukBekorId = b.dataset.kyb; kassaniChiz(); }
   else if (b.dataset.kybYoq) { yukBekorId = null; kassaniChiz(); }
   else if (b.dataset.kybHa) {
     const sabab = ($("kyb-sabab").value || "").trim();

@@ -4,14 +4,20 @@
 // Holat bazada oʻzgaradi: "Shartnoma tuzildi" da shartnoma ID (1087…) beriladi, shuning uchun internet kerak.
 "use strict";
 
-const zakazBazaRuxsat = (r) => bazaUlangan() && (!kassaHolat || (kassaHolat.ruxsat || []).includes(r));
+// Server rejimida ruxsat kassa ochilmasdan ham maʼlum (bazaRejim saqlaydi); nomaʼlum boʻlsa — yozilmaydi
+const zakazBazaRuxsat = (r) => {
+  if (!bazaUlangan()) return false;
+  if (kassaHolat) return (kassaHolat.ruxsat || []).includes(r);
+  if (typeof bazaServerda === "function" && bazaServerda()) { const x = bsRuxsatlar(); return !!x && x.includes(r); }
+  return true;
+};
 function zNavbat() { try { return JSON.parse(ol("zakaz_navbat") || "[]"); } catch (e) { return []; } }
 function zNavbatYoz(n) { try { localStorage.setItem("zakaz_navbat", JSON.stringify(n)); } catch (e) {} }
 let zYuborTaymer = null;
 
 // saqla("oxirgi_zakaz") → arxivga → shu yer: zakaz navbatga, 3 s dan keyin yuboriladi
 function zakazNavbatga(id) {
-  if (!bazaUlangan() || !id) return;
+  if (!bazaUlangan() || !id || !zakazBazaRuxsat("zakaz_yoz")) return;  // pulsiz rol (ishchi, nachalnik) zakazni yozmaydi
   const n = zNavbat();
   if (!n.includes(id)) { n.push(id); zNavbatYoz(n); }
   clearTimeout(zYuborTaymer);
@@ -63,7 +69,10 @@ async function zakazlarniYubor() {
         if (qayta || dtQayta) { zakazgaYoz(id, { ...(qayta ? { kesildi: birga } : {}), ...(dtQayta ? { diller_tahrir: dt } : {}) }); zakazNavbatga(id); }
         continue;
       }
-      else zakazgaYoz(id, { versiya: r.versiya, baza_id: r.id, holat: r.holat });
+      else {
+        if (r.holat && r.holat !== holatOl(z) && !(holatOl(z) === "hisoblangan")) holat(`Zakaz holati bazada “${r.holat}” — kerak boʻlsa qayta oʻtkazing`);
+        zakazgaYoz(id, { versiya: r.versiya, baza_id: r.id, holat: r.holat });
+      }
       zNavbatYoz(zNavbat().filter((x) => x !== id));
     }
   } catch (e) {
@@ -134,6 +143,16 @@ async function zakazlarniOl() {
 async function holatniOzgartir(id, yangi) {
   const z = arxivOl().find((x) => x.id === id) || (zakaz && zakaz.id === id ? zakaz : null);
   if (!z) return;
+  const yozadi = zakazBazaRuxsat("zakaz_yoz");
+  // nachalnik, servis: zakazni yozmaydi va pulni koʻrmaydi — holat toʻgʻridan, summa tekshiruvi serverda
+  if (bazaUlangan() && !yozadi) {
+    // Shartnoma narxi muzlatiladi — pulsiz rol narxni koʻrmaydi, shuning uchun shartnomaga oʻtkazmaydi va undan qaytarmaydi (foydalanuvchi qarori kutilmoqda, 2026-12-06)
+    if (yangi === "shartnoma" || (yangi === "hisoblangan" && holatOl(z) === "shartnoma")) { holat("Shartnomani firma egasi tuzadi (narx muzlatiladi)"); return; }
+    holat("Bazaga yozilmoqda…");
+    try { const r = await baza("holat_ozgar", { uid: id, yangi }); zakazgaYoz(id, { holat: r.holat, baza_id: r.id, versiya: r.versiya }); holat(r.id && yangi === "shartnoma" ? `Shartnoma ID: ${r.id}` : "Holat oʻzgardi"); }
+    catch (e) { holat("Holat oʻzgarmadi: " + (navigator.onLine === false ? "internet yoʻq" : e.message)); }
+    return;
+  }
   if (yangi === "shartnoma" && !(shartnomaSumma(z).summa > 0)) { holat("Avval shartnoma summasini kiriting"); return; }
   const mz = muzlatHolatda(z, yangi);  // shartnoma narxi (foydalanuvchi, 2026-11-30) — holatdan oldin bazaga
   if (!mz) { holat("Holat oʻzgarmadi: narx yuklanmagan — shartnoma narxini muzlatib boʻlmaydi"); return; }
@@ -151,7 +170,10 @@ async function holatniOzgartir(id, yangi) {
       throw new Error("zakaz bazada oʻzgargan ekan — yangilandi, qayta urinib koʻring");
     const r = await baza("holat_ozgar", { uid: id, yangi });
     zakazgaYoz(id, { holat: r.holat, baza_id: r.id, versiya: r.versiya });
-    holat(r.id && yangi === "shartnoma" ? `Shartnoma ID: ${r.id}` : "Holat oʻzgardi");
+    // Avans 50 % dan kam — ogohlantirish, taqiq emas (foydalanuvchi, 2026-12-06: "har doim ham iloji yoʻq")
+    const sh = shartnomaSumma(z), tol = Number(z.tolangan) || 0;
+    const avans = yangi === "shartnoma" && sh.summa > 0 && tol < sh.summa * 0.5 ? ` · ⚠ avans ${Math.round(tol / sh.summa * 100)} % (50 % dan kam)` : "";
+    holat((r.id && yangi === "shartnoma" ? `Shartnoma ID: ${r.id}` : "Holat oʻzgardi") + avans);
   } catch (e) {
     if (Object.keys(mz).length) {  // holat oʻzgarmadi — muzlatish ham oldingidek
       const hozir = arxivOl().find((x) => x.id === id) || {};
