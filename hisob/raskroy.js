@@ -30,6 +30,8 @@ export const _k = (x) => fmtF(x / 100, 2).replace(/0+$/, "").replace(/\.$/, "").
 
 export const SHTAPIK_ZAPAS = 0.4;
 const _shtapikmi = (p) => String(p).startsWith("G") || String(p) === "105" || String(p) === "104";
+// Hamma seriya shtapigi (yangi PVX va Termo shtapigi tayyor() da qoʻshiladi) — yangi hivich tanlovi uchun
+export const SHTAPIK = new Set(["G24", "G24-R", "G32", "G32-R", "105", "104", "7056", "7057"]);
 
 export function _zapas(d) {
   if (_shtapikmi(d.profil)) return { ...d, uzunlik: pyRound(d.uzunlik + SHTAPIK_ZAPAS, 2) };
@@ -284,6 +286,14 @@ function _yangi_sarf(profil, v) {
   return s;
 }
 
+// Sex varagʻi va diller roʻyxati uchun yangi hivichlar varianti — ikkalasi shu bitta qoidadan (foydalanuvchi, 2026-12-18).
+// Shtapik: eng kam hivich, teng boʻlsa kam sarf. Boshqa profil: eng kam sarf, teng boʻlsa kam hivich (narxdagi otxod bilan bir xil).
+function _yangi_tanla(qolgan, profil) {
+  const v = _yangi_variantlar(qolgan, profil);
+  if (SHTAPIK.has(asl_profil(profil))) return minBy(v, (x) => [x.length, _yangi_sarf(profil, x)]);
+  return minBy(v, (x) => [_yangi_sarf(profil, x), x.length]);
+}
+
 function _otxod_hisobi(profil, kerak, usul = "chegara") {
   tayyor();
   const qolgan = cpos(kerak);
@@ -365,8 +375,9 @@ export function kesish_chizmasi(zakaz) {
     const alohida = turkumlar.get(p).size > 1;
     const o = otxod_hisobi(p, kerak);
     const L = hivich(p) * 100;
+    const variant = SHTAPIK.has(asl_profil(p)) ? _yangi_tanla(cpos(kerak), p) : o.variant;
     let hivichlar = [];
-    for (const t of o.variant) {
+    for (const t of variant) {
       const bolaklar = [];
       for (const d of [...t.keys()].sort((a, b) => b - a)) {
         for (let x = 0; x < t.get(d); x++) bolaklar.push({ uzunlik: d / 100, k: egalari.get(d).pop() });
@@ -392,7 +403,7 @@ function _qoldiq(L, t, profil) {
   return L - s;
 }
 
-export function profil_rejasi(profil, kerak, sklad = []) {
+export function profil_rejasi(profil, kerak, sklad = [], sex = false) {
   let qolgan = new Map(kerak);
   const kartalar = [], ishlatilmagan = [];
   for (const L of [...sklad].sort((a, b) => a - b)) {
@@ -405,7 +416,7 @@ export function profil_rejasi(profil, kerak, sklad = []) {
   }
   qolgan = cpos(qolgan);
   if (qolgan.size && maxOf([...qolgan.keys()]) > hivich(profil) * 100) throw new HisobXato(`${profil}: ${_k(maxOf([...qolgan.keys()]))} sm detal hivichdan uzun`);
-  const yangi = qolgan.size ? minBy(_yangi_variantlar(qolgan, profil), (v) => v.length) : [];
+  const yangi = qolgan.size ? (sex ? _yangi_tanla(qolgan, profil) : minBy(_yangi_variantlar(qolgan, profil), (v) => v.length)) : [];
   const HL = hivich(profil) * 100;
   for (const t of yangi) kartalar.push({ manba: "YANGI", L: HL, t, qoldiq: _qoldiq(HL, t, profil) });
   const kesilgan = new Map();
@@ -460,7 +471,7 @@ export function toliq_reja(zakaz, sklad_qatorlari, rang) {
     let bolak;
     if (p !== asl_profil(p)) [bolak] = togri_sklad_bolaklari(sklad_qatorlari, p, rang, jami.get(asl_profil(p)) ?? null);
     else { let izoh; [bolak, izoh] = sklad_bolaklari(sklad_qatorlari, p, rang); izohlar.push(...izoh); }
-    rejalar.push(profil_rejasi(p, jami.get(p), bolak));
+    rejalar.push(profil_rejasi(p, jami.get(p), bolak, true));
   }
   return { rang, konstruksiyalar: royxat, rejalar, izohlar };
 }
@@ -538,7 +549,7 @@ export function sklad_rejasi(zakaz, sklad_qatorlari, rang, guruh = null) {
       const metall = [];
       for (const p of jami_h.keys()) {
         if (!rangsiz_profil(p)) continue;
-        if (tengRang(egasi.get(p), kalit)) metall.push(profil_rejasi(p, jami_h.get(p), sklad_bolaklari(sklad_qatorlari, p, reja.rang)[0]));
+        if (tengRang(egasi.get(p), kalit)) metall.push(profil_rejasi(p, jami_h.get(p), sklad_bolaklari(sklad_qatorlari, p, reja.rang)[0], true));
         else if (reja.rejalar.some((r) => r.profil === p)) metall_izoh.push(`${toliq_nom(p)} — hamma ranglar uchun birga, "${pyS(egasi.get(p)[0] || egasi.get(p)[1])}" rejasida`);
       }
       reja.rejalar = sorted([...boshqa, ...metall], (r) => tartibi(r.profil));
@@ -620,6 +631,7 @@ function tayyor() {
   for (const s of PVX_MALUMOT.values()) {
     const metall = new Set(pyValues(get(s, "metall") || {}));
     const shtapik = new Set([...pyValues(req(s, "shtapik")), ...(get(s, "yakka") ? [req(get(s, "yakka"), "shtapik")] : [])]);
+    for (const x of shtapik) SHTAPIK.add(x);
     const kisqa = get(s, "kisqa") || {};
     for (const [p, ch] of [[s.kosa, 70], [s.qanot, 45], [s.urta, 65], ...[...shtapik].map((x) => [x, 36]), ...[...metall].map((x) => [x, 25])]) {
       HIVICH_PROFIL.set(p, 600);
@@ -641,6 +653,7 @@ function tayyor() {
   }
   for (const s of TERMO_MALUMOT.values()) {
     const shtapik = new Set(pyValues(req(s, "shtapik")));
+    for (const x of shtapik) SHTAPIK.add(x);
     const kisqa = get(s, "kisqa") || {};
     for (const [p, ch] of [[s.kosa, 70], [s.qanot, 60], [s.urta, 100], ...[...shtapik].map((x) => [x, 40])]) qoy(p, ch, get(kisqa, p, p));
     TOGRI_KESIM.add(s.urta);
