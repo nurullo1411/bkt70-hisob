@@ -28,8 +28,9 @@ export const ARKA_ZAPAS = D("40");
 // Engelberg 7000
 RAMA_R.set("7051", D("5.4"));
 IMPOST_YARMI.set("7053", D("2.2"));
-TABAQA_AYIRMA.set("7052", D("0.5").add(D(2).mul(RAMA_R.get("7051"))));
-TABAQA_IMPOST_AYIRMA.set("7052", D("0.5").add(D(2).mul(D("6.2"))));
+export const QANOT_R = new Map([["7052", D("6.2")]]);  // qanot r (foydalanuvchi, 2026-12-25)
+TABAQA_AYIRMA.set("7052", D("0.5").add(D(2).mul(QANOT_R.get("7052"))));
+TABAQA_IMPOST_AYIRMA.set("7052", D("0.5").add(D(2).mul(QANOT_R.get("7052"))));
 for (const p of ["7054", "7055"]) {
   TABAQA_AYIRMA.set(p, D("0.5").add(D(2).mul(D("8.6"))));
   TABAQA_IMPOST_AYIRMA.set(p, D("0.5").add(D(2).mul(D("9.4"))));
