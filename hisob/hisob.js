@@ -895,6 +895,9 @@ function _bolinish(b, z, h, ctx) {
   // teng boʻlaklar (foydalanuvchi, 2026-12-25): qoldiq (0,01) oxirgisida — oynasi birinchisidek yaxlitlanadi
   const teng = req(b, "olchamlar").map((x, i) => (x == null ? i : -1)).filter((i) => i >= 0);
   const asos = teng.length > 1 ? olchamlar[teng[0]].sub(pySum(chetlar(teng[0]))) : null;
+  const o = vertikal ? 0 : 1;
+  const tashqi = h.teng_tuzat[o];
+  h.teng_tuzat[o] = D(0);
   let q = D(0);
   const bolaklar = req(b, "bolaklar");
   for (let i = 0; i < Math.min(olchamlar.length, bolaklar.length); i++) {
@@ -906,8 +909,9 @@ function _bolinish(b, z, h, ctx) {
     q = q.add(olcham);
     let farq = asos != null && teng.includes(i) ? olcham.sub(boshi).sub(oxiri).sub(asos) : D(0);
     const tur = get(bola, "tur");
-    if (truthy(farq) && !(tur === "gluxoy" || (tur === "tabaqa" && !truthy(get(bola, "tabaqa_impost"))))) farq = D(0);
-    const o = vertikal ? 0 : 1;
+    if (truthy(farq) && !(tur === "gluxoy"
+        || ((tur === "tabaqa" || tur === "eshik") && !truthy(get(bola, "tabaqa_impost")) && (tur === "tabaqa" || get(bola, "tabaqa_soni", 1) === 1))
+        || (tur === "bolinish" && get(bola, "yonalish") !== b.yonalish))) farq = D(0);
     h.teng_tuzat[o] = h.teng_tuzat[o].add(farq);
     try {
       _bolak(bola, yangi, h, ichki_ctx);
@@ -915,6 +919,7 @@ function _bolinish(b, z, h, ctx) {
       h.teng_tuzat[o] = h.teng_tuzat[o].sub(farq);
     }
   }
+  h.teng_tuzat[o] = tashqi;
 }
 
 export const IMPOST_TURLARI = new Map([["183", new Set(["182", "181", "198", "185"])]]);
