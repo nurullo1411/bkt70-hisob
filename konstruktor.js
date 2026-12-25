@@ -436,12 +436,13 @@ function bolish(p, yonalish, n = 2) {
   const otaB = o ? tugun(tahrir.bolak, o.yol) : null;
   if (otaB && otaB.tur === "bolinish" && otaB.yonalish === yonalish && !otaB.egilgan && !otaB.lapsha) {
     const x = otaB.olchamlar[o.i];
+    const tq = x != null ? tengBolaklar(p, yonalish, Number(x), n) : null;  // splice dan oldin (geometriya eski)
     for (let j = 1; j < n; j++) { chiftSplice(otaB, o.i, 0, false); otaB.bolaklar.splice(o.i + j, 0, { tur: "gluxoy" }); otaB.olchamlar.splice(o.i + j, 0, null); }
     // oʻlchami qoʻlda berilgan boʻlak boʻlinsa — oʻz oʻrni ichida teng qismlar (oxirgisi qoldiq),
     // aks holda hamma oʻlchamsiz boʻlak teng boʻladi (Romchi kabi)
     if (x != null && otaB.olchamlar.some((y, k) => y == null && (k < o.i || k >= o.i + n))) {
       const q = yaxlit(x / n);
-      for (let j = 0; j < n; j++) otaB.olchamlar[o.i + j] = j < n - 1 ? q : Math.round((x - q * (n - 1)) * 100) / 100;
+      for (let j = 0; j < n; j++) otaB.olchamlar[o.i + j] = tq ? tq[j] : j < n - 1 ? q : Math.round((x - q * (n - 1)) * 100) / 100;
     } else if (x != null) otaB.olchamlar[o.i] = null;
     return;
   }
@@ -616,7 +617,8 @@ function geometriya(k) {
 }
 
 // 2 tabaqali eshik: L1 (ruchkali) va L2. Eshik oʻrni: ramaga tegsa r, impostga tegsa 1,9 (laminatsiyada +0,08 / +0,04).
-function eshikTabaqalari(k, g, o) {
+// Kosa r va impost yarmi (laminat bilan) — hisob.py RAMA_R / IMPOST_YARMI kabi
+function kosaOff(k) {
   const tl = { ...umumiyTanlov(), ...(k.tanlov || {}) };
   const rama = k.rama ?? (typeof zakaz !== "undefined" && zakaz && zakaz.umumiy ? zakaz.umumiy.rama : null);
   const lam = tl.rang === "Laminatsiya" ? 0.08 : 0;
@@ -626,6 +628,26 @@ function eshikTabaqalari(k, g, o) {
   const lamS = ps ? 0 : lam;
   const rr = ps ? Number(ps.r) : (rama === "F703" ? 5.8 : rama === "7051" ? 5.4 : ald ? 4.25 : 3.8) + lamS;
   const im = ps ? Number(ps.urta_yarmi) : (rama === "7051" ? 2.15 : ald ? 2.125 : 1.9) + lamS / 2;
+  return { rama, ald, ps, rr, im };
+}
+
+// Oʻlchami berilgan boʻlak (x) n ga boʻlinsa — ichki oʻlcham teng (foydalanuvchi, 2026-12-25; hisob.py _olchamlar kabi):
+// chetdagi qism kosaga tegsa r, impostga tegsa impost yarmi; ichki 0,01 gacha, qoldiq oxirgisida. Geometriya topilmasa — null
+function tengBolaklar(p, yonalish, x, n) {
+  const g = geometriya(tahrir), o = g.barglar.find((b) => b.p === p);
+  if (!o || !o.rama) return null;
+  const { rr, im } = kosaOff(tahrir), a = o.rama, v = yonalish === "vertikal", yaqin = (u, w) => Math.abs(u - w) < 0.01;
+  const bosh = (v ? yaqin(o.x, a.x) : yaqin(o.y, a.y)) ? rr : im;
+  const oxir = (v ? yaqin(o.x + o.w, a.x + a.w) : yaqin(o.y + o.h, a.y + a.h)) ? rr : im;
+  const ichki = Math.round(((x - bosh - oxir - 2 * im * (n - 1)) / n) * 100 + 1e-9) / 100;
+  if (!(ichki > 0)) return null;
+  const q = Array.from({ length: n - 1 }, (_, j) => Math.round((ichki + (j === 0 ? bosh : im) + im) * 100) / 100);
+  q.push(Math.round((x - q.reduce((s, y) => s + y, 0)) * 100) / 100);
+  return q;
+}
+
+function eshikTabaqalari(k, g, o) {
+  const { rama, ald, ps, rr, im } = kosaOff(k);
   const a = o.rama || g.ramalar[0], yaqin = (u, v) => Math.abs(u - v) < 0.01;
   const offC = yaqin(o.x, a.x) ? rr : im, offO = yaqin(o.x + o.w, a.x + a.w) ? rr : im;
   const ichki = o.w - offC - offO;

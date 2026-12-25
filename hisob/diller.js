@@ -266,7 +266,7 @@ export function oyna_royxati(zakaz, narxlar = null) {
     const tur = oyna_kalit(get(o, "tur") || "");
     const tar = oyna_tarkibi(tur);  // yangi yozuv (2026-11-30): qalinlik — tarkib jami
     const qal = tar ? tar.jami.toNumber() : oyna_qalinligi(faol[o.i], umumiy);
-    const en = oyna_yaxlit(o.en), boy = oyna_yaxlit(o.boy);
+    const en = o.en, boy = o.boy;  // hisob oʻzi yaxlitlaydi (2026-12-25), qayta yaxlitlanmaydi
     const kalit = [tur, qal, en, boy];
     const g = guruh.setdefault(kalit, { tur: kalit[0], qalinlik: qal, en, boy, soni: 0, konstruksiyalar: [] });
     g.soni += o.soni * k.soni;
