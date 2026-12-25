@@ -1,7 +1,7 @@
 // hisob.py ning JS nusxasi (2026-11-29). Qoidalar va izohlar — hisob.py da; bu fayl qatorma-qator moslik uchun.
 // Natija Python bilan sentigacha bir xil boʻlishi test_baza/js_mos/ da tekshiriladi.
 import {
-  D, Df, Decimal, ROUND_HALF_UP, pyRound, pyStr, fmtF, fmtG, ceil, pySum, fl, degrees,
+  D, Df, Decimal, ROUND_DOWN, ROUND_HALF_UP, pyRound, pyStr, fmtF, fmtG, ceil, pySum, fl, degrees,
   PyDict, asin, sqrt, req, get, has, pyObj, pyItems, pyKeys, pyValues, mapObj, KeyErr, truthy,
 } from "./py.js";
 
@@ -48,6 +48,14 @@ for (const p of ["198", "185"]) {
   TABAQA_IMPOST_AYIRMA.set(p, D(2).mul(BALKON_YUZA));
 }
 TABAQA_AYIRMA.set("182", D(2).mul(D("5.95")));
+
+// Oyna oʻlchami (foydalanuvchi, 2026-12-25; hisob.py oyna_yaxlit): ichki — 2-kasr kesiladi, eng yaqin 0,5, − boʻshliq.
+// Natija [yaxlit, aniq]
+export function oyna_yaxlit(ichki, boshliq) {
+  const kesilgan = ichki.quantize(D("0.1"), ROUND_DOWN);
+  const yarim = kesilgan.mul(2).quantize(D(1), ROUND_HALF_UP).div(2);
+  return [yarim.sub(boshliq), ichki.sub(boshliq)];
+}
 
 // Seriya (dataclass): pozitsion maydonlar + kalitli
 const SERIYA_STANDART = () => ({
@@ -473,6 +481,8 @@ export class Hisob {
     this.vertikal_r = vertikal_r;
     this.profillar = new PyDict();
     this.oynalar = new PyDict();
+    this.oyna_aniq = new PyDict();
+    this.teng_tuzat = [D(0), D(0)];
     this.lambrilar = [];
     this.joriy_oyna = null;
     this.belgi = null;
@@ -586,10 +596,12 @@ export class Hisob {
 
   oyna(joy, ichki_en, ichki_boy, ayirma, arka = D(0), past = D(0), yonlar = 2, geo = null) {
     if (LAMBRI_TURLARI.has(this.joriy_oyna)) return this.lambri(joy, ichki_en, ichki_boy, truthy(arka) ? arka : past);
-    const en = ichki_en.sub(ayirma), boy = ichki_boy.sub(ayirma);
-    if (en.le(0) || boy.le(0)) throw new HisobXato(`${joy} oynasi uchun joy yetmaydi: ${en} × ${boy}`);
+    let [en, en_a] = oyna_yaxlit(ichki_en.sub(this.teng_tuzat[0]), ayirma);
+    let [boy, boy_a] = oyna_yaxlit(ichki_boy.sub(this.teng_tuzat[1]), ayirma);
+    en_a = en_a.add(this.teng_tuzat[0]); boy_a = boy_a.add(this.teng_tuzat[1]);
+    if (en.le(0) || boy.le(0)) throw new HisobXato(`${joy} oynasi uchun joy yetmaydi: ${en_a} × ${boy_a}`);
     const key = [joy, en, boy, oyna_kalit(this.joriy_oyna)];
-    dinc(this.oynalar, key, 1);
+    this._oyna_qosh(key, en_a, boy_a);
     const rez = D(2).mul(en).add(D(yonlar).mul(boy)).add(8).add(arka).add(past);
     this.oyna_rezinasi = this.oyna_rezinasi.add(rez);
     if (truthy(arka) || truthy(past)) this.arka_oyna_m2 = this.arka_oyna_m2.add(en.mul(boy).div(10000));
@@ -695,12 +707,19 @@ export class Hisob {
     this.lambrilar.push([joy, en, boy, soni, this.joriy_oyna]);
   }
 
+  _oyna_qosh(key, en_a, boy_a) {
+    dinc(this.oynalar, key, 1);
+    const eski = this.oyna_aniq.get(key, null);
+    this.oyna_aniq.set(key, eski == null ? [en_a, boy_a]
+      : [en_a.lt(eski[0]) ? en_a : eski[0], boy_a.lt(eski[1]) ? boy_a : eski[1]]);
+  }
+
   shakl_oyna(ichki_en, ichki_boy, tekis_gor, tekis_ver, yoylar) {
     if (LAMBRI_TURLARI.has(this.joriy_oyna)) throw new HisobXato("Shakldor (portal) oynaga lambri hozircha yoʻq");
-    const en = ichki_en.sub(D("1.5")), boy = ichki_boy.sub(D("1.5"));
-    if (en.le(0) || boy.le(0)) throw new HisobXato(`Portal oynasi uchun joy yetmaydi: ${en} × ${boy}`);
+    const [en, en_a] = oyna_yaxlit(ichki_en, D("1.5")), [boy, boy_a] = oyna_yaxlit(ichki_boy, D("1.5"));
+    if (en.le(0) || boy.le(0)) throw new HisobXato(`Portal oynasi uchun joy yetmaydi: ${en_a} × ${boy_a}`);
     const key = ["Gluxoy (shakl)", en, boy, oyna_kalit(this.joriy_oyna)];
-    dinc(this.oynalar, key, 1);
+    this._oyna_qosh(key, en_a, boy_a);
     const tar = this._tarkib();
     if (tar && tar.qavat === 1) this.yakka_oyna_soni += 1;
     else this.gluxoy_oyna_soni += 1;
@@ -873,6 +892,9 @@ function _bolinish(b, z, h, ctx) {
   });
   h.impost_soni += olchamlar.length - 1;
   const ichki_ctx = { ...ctx, bolinish_ichida: true };
+  // teng boʻlaklar (foydalanuvchi, 2026-12-25): qoldiq (0,01) oxirgisida — oynasi birinchisidek yaxlitlanadi
+  const teng = req(b, "olchamlar").map((x, i) => (x == null ? i : -1)).filter((i) => i >= 0);
+  const asos = teng.length > 1 ? olchamlar[teng[0]].sub(pySum(chetlar(teng[0]))) : null;
   let q = D(0);
   const bolaklar = req(b, "bolaklar");
   for (let i = 0; i < Math.min(olchamlar.length, bolaklar.length); i++) {
@@ -882,7 +904,16 @@ function _bolinish(b, z, h, ctx) {
     if (vertikal) yangi = new Zona(olcham, z.boy, boshi, oxiri, z.tepa, z.past, z.x.add(q), z.y, z.tepa_yoy, z.past_yoy);
     else yangi = new Zona(z.en, olcham, z.chap, z.ong, boshi, oxiri, z.x, z.y.add(q), i === 0 ? z.tepa_yoy : null, i === oxirgi ? z.past_yoy : null);
     q = q.add(olcham);
-    _bolak(bola, yangi, h, ichki_ctx);
+    let farq = asos != null && teng.includes(i) ? olcham.sub(boshi).sub(oxiri).sub(asos) : D(0);
+    const tur = get(bola, "tur");
+    if (truthy(farq) && !(tur === "gluxoy" || (tur === "tabaqa" && !truthy(get(bola, "tabaqa_impost"))))) farq = D(0);
+    const o = vertikal ? 0 : 1;
+    h.teng_tuzat[o] = h.teng_tuzat[o].add(farq);
+    try {
+      _bolak(bola, yangi, h, ichki_ctx);
+    } finally {
+      h.teng_tuzat[o] = h.teng_tuzat[o].sub(farq);
+    }
   }
 }
 
@@ -1470,7 +1501,10 @@ export function hisobla(k) {
       if (h.uchlar.has([n, p, u])) o.uch = mapObj(h.uchlar.get([n, p, u]));
       return o;
     }),
-    oynalar: h.oynalar.items().map(([[j, e, b, t], sn]) => ({ joy: j, en: e.toNumber(), boy: b.toNumber(), soni: sn, ...(t ? { tur: t } : {}) })),
+    oynalar: h.oynalar.items().map(([[j, e, b, t], sn]) => {
+      const [ea, ba] = h.oyna_aniq.get([j, e, b, t]);
+      return { joy: j, en: e.toNumber(), boy: b.toNumber(), soni: sn, ...(t ? { tur: t } : {}), en_aniq: ea.toNumber(), boy_aniq: ba.toNumber() };
+    }),
     oyna_m2: m2.toNumber(),
     lambrilar: h.lambrilar.map(([j, e, b, n, t]) => ({ joy: j, en: e.toNumber(), boy: b.toNumber(), tasma: n, tur: t })),
     ogohlantirishlar: h.ogohlantirishlar,
