@@ -27,7 +27,7 @@ export const ARKA_ZAPAS = D("40");
 
 // Engelberg 7000
 RAMA_R.set("7051", D("5.4"));
-IMPOST_YARMI.set("7053", D("2.2"));
+IMPOST_YARMI.set("7053", D("2.15"));  // impost 4,3 (foydalanuvchi, 2026-12-25)
 export const QANOT_R = new Map([["7052", D("6.2")]]);  // qanot r (foydalanuvchi, 2026-12-25)
 TABAQA_AYIRMA.set("7052", D("0.5").add(D(2).mul(QANOT_R.get("7052"))));
 TABAQA_IMPOST_AYIRMA.set("7052", D("0.5").add(D(2).mul(QANOT_R.get("7052"))));

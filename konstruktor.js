@@ -625,7 +625,7 @@ function eshikTabaqalari(k, g, o) {
   const ps = typeof pvxSer === "function" ? pvxSer(rama) : null;
   const lamS = ps ? 0 : lam;
   const rr = ps ? Number(ps.r) : (rama === "F703" ? 5.8 : rama === "7051" ? 5.4 : ald ? 4.25 : 3.8) + lamS;
-  const im = ps ? Number(ps.urta_yarmi) : (rama === "7051" ? 2.2 : ald ? 2.125 : 1.9) + lamS / 2;
+  const im = ps ? Number(ps.urta_yarmi) : (rama === "7051" ? 2.15 : ald ? 2.125 : 1.9) + lamS / 2;
   const a = o.rama || g.ramalar[0], yaqin = (u, v) => Math.abs(u - v) < 0.01;
   const offC = yaqin(o.x, a.x) ? rr : im, offO = yaqin(o.x + o.w, a.x + a.w) ? rr : im;
   const ichki = o.w - offC - offO;
