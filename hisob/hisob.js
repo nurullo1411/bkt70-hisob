@@ -13,8 +13,9 @@ const s = (x) => (x instanceof Decimal ? x.toString() : x == null ? "None" : typ
 
 export const RAMA_R = new Map([["F702", D("3.8")], ["F703", D("5.8")]]);
 export const IMPOST_YARMI = new Map([["M702", D("1.9")]]);
-export const TABAQA_AYIRMA = new Map([["V702", D("11.1")], ["V707", D("18.4")], ["V708", D("17.1")]]);
-export const TABAQA_IMPOST_AYIRMA = new Map([["V702", D("11.08")], ["V707", D("18.08")], ["V708", D("17.08")]]);
+export const QANOT_R = new Map([["V707", D("9.04")]]);  // Balkon oʻrta (foydalanuvchi, 2026-12-25)
+export const TABAQA_AYIRMA = new Map([["V702", D("11.1")], ["V707", D(2).mul(QANOT_R.get("V707"))], ["V708", D("17.1")]]);
+export const TABAQA_IMPOST_AYIRMA = new Map([["V702", D("11.08")], ["V707", D(2).mul(QANOT_R.get("V707"))], ["V708", D("17.08")]]);
 export const ESHIK_PROFILI = { ichkariga: "V708", tashqariga: "V707" };
 export const ROM_TABAQA_PROFILI = "V702";
 export const SHTAPIK_TURLARI = [24, 32];
@@ -28,7 +29,7 @@ export const ARKA_ZAPAS = D("40");
 // Engelberg 7000
 RAMA_R.set("7051", D("5.4"));
 IMPOST_YARMI.set("7053", D("2.15"));  // impost 4,3 (foydalanuvchi, 2026-12-25)
-export const QANOT_R = new Map([["7052", D("6.2")]]);  // qanot r (foydalanuvchi, 2026-12-25)
+QANOT_R.set("7052", D("6.2"));  // qanot r (foydalanuvchi, 2026-12-25)
 TABAQA_AYIRMA.set("7052", D("0.5").add(D(2).mul(QANOT_R.get("7052"))));
 TABAQA_IMPOST_AYIRMA.set("7052", D("0.5").add(D(2).mul(QANOT_R.get("7052"))));
 for (const p of ["7054", "7055"]) {
